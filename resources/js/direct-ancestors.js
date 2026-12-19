@@ -235,6 +235,62 @@
             exportYearsInput.addEventListener('input', updateAnonymizeCount);
         }
 
+        function collectThumbnails(anonymize, thresholdYears) {
+            const thumbs = new Map();
+            const metaMap = payload.nodeMeta || {};
+
+            function captureFromContainer(container, xref) {
+                if (!container || !xref || thumbs.has(xref)) {
+                    return;
+                }
+                if (anonymize && shouldAnonymize(metaMap[xref], thresholdYears)) {
+                    return;
+                }
+                const img = container.querySelector('img');
+                if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) {
+                    return;
+                }
+                if (img.classList.contains('wt-silhouette') || (img.src && img.src.toLowerCase().indexOf('silhouette') !== -1)) {
+                    return;
+                }
+                try {
+                    const targetW = 84;
+                    const targetH = 108;
+                    const c = document.createElement('canvas');
+                    c.width = targetW;
+                    c.height = targetH;
+                    const ctx = c.getContext('2d');
+                    if (!ctx) {
+                        return;
+                    }
+                    // Center-crop ("cover") into portrait thumbnail box.
+                    const srcRatio = img.naturalWidth / img.naturalHeight;
+                    const dstRatio = targetW / targetH;
+                    let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+                    if (srcRatio > dstRatio) {
+                        sw = img.naturalHeight * dstRatio;
+                        sx = (img.naturalWidth - sw) / 2;
+                    } else {
+                        sh = img.naturalWidth / dstRatio;
+                        sy = (img.naturalHeight - sh) / 2;
+                    }
+                    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+                    thumbs.set(xref, c.toDataURL('image/jpeg', 0.85));
+                } catch (err) {
+                    // Ignore tainted/cross-origin images.
+                }
+            }
+
+            nodeElements.forEach(function (el, xref) {
+                captureFromContainer(el.querySelector('.wt-da-primary'), xref);
+                el.querySelectorAll('.wt-da-spouse-box[data-xref]').forEach(function (sEl) {
+                    captureFromContainer(sEl, sEl.dataset.xref);
+                });
+            });
+
+            return thumbs;
+        }
+
         function buildExportSvg(anonymize, thresholdYears) {
             if (!state.layout) {
                 return null;
@@ -242,6 +298,7 @@
             const metaMap = payload.nodeMeta || {};
             const spousesByParent = payload.spousesByParent || {};
             const privateLabel = payload.privateLabel || 'Private';
+            const thumbs = collectThumbnails(anonymize, thresholdYears);
 
             const margin = 24;
             const headerH = 56;
@@ -285,7 +342,9 @@
                 });
             });
 
-            function renderCard(x, y, w, h, meta, isEndpoint, isSpouse) {
+            let clipCounter = 0;
+
+            function renderCard(xref, x, y, w, h, meta, isEndpoint, isSpouse) {
                 const isAnon = anonymize && shouldAnonymize(meta, thresholdYears);
                 let fill = '#f8f9fa';
                 let stroke = '#adb5bd';
@@ -311,14 +370,28 @@
                 if (isAnon) {
                     parts.push('<text x="' + (x + 10) + '" y="' + Math.round(y + h / 2 + 4) + '" font-size="13" font-style="italic" fill="#59636e">' + escapeXml(privateLabel) + '</text>');
                 } else if (meta) {
-                    const maxChars = Math.max(18, Math.floor((w - 20) / 7));
+                    const thumbUrl = thumbs.get(xref);
+                    let textX = x + 10;
+                    if (thumbUrl) {
+                        const imgW = 42;
+                        const imgH = Math.min(54, Math.max(36, h - 16));
+                        const imgX = x + 8;
+                        const imgY = Math.round(y + (h - imgH) / 2);
+                        const clipId = 'wt-da-clip-' + (++clipCounter);
+                        parts.push('<clipPath id="' + clipId + '"><rect x="' + imgX + '" y="' + imgY + '" width="' + imgW + '" height="' + imgH + '" rx="3"/></clipPath>');
+                        parts.push('<image href="' + thumbUrl + '" x="' + imgX + '" y="' + imgY + '" width="' + imgW + '" height="' + imgH + '" preserveAspectRatio="xMidYMid slice" clip-path="url(#' + clipId + ')"/>');
+                        textX = imgX + imgW + 8;
+                    }
+
+                    const availW = Math.max(80, (x + w - 10) - textX);
+                    const maxChars = Math.max(14, Math.floor(availW / 7));
                     const nameLines = wrapText(meta.name, maxChars, 2);
                     const startY = y + 22;
                     nameLines.forEach(function (line, i) {
-                        parts.push('<text x="' + (x + 10) + '" y="' + (startY + i * 16) + '" font-size="13" font-weight="600" fill="#1f2328">' + escapeXml(line) + '</text>');
+                        parts.push('<text x="' + textX + '" y="' + (startY + i * 16) + '" font-size="13" font-weight="600" fill="#1f2328">' + escapeXml(line) + '</text>');
                     });
                     if (meta.lifespan) {
-                        parts.push('<text x="' + (x + 10) + '" y="' + (startY + nameLines.length * 16 + 4) + '" font-size="11.5" fill="#59636e">' + escapeXml(meta.lifespan) + '</text>');
+                        parts.push('<text x="' + textX + '" y="' + (startY + nameLines.length * 16 + 4) + '" font-size="11.5" fill="#59636e">' + escapeXml(meta.lifespan) + '</text>');
                     }
                 }
                 parts.push('</g>');
@@ -333,7 +406,7 @@
                 const primaryW = state.primaryWidths.get(child.id) || Math.round(child.width || 272);
                 const isEndpoint = child.id === payload.ancestor || child.id === payload.descendant;
 
-                renderCard(x, y, primaryW, h, metaMap[child.id], isEndpoint, false);
+                renderCard(child.id, x, y, primaryW, h, metaMap[child.id], isEndpoint, false);
 
                 if (spouses.length > 0) {
                     const connectorW = 14;
@@ -343,7 +416,7 @@
                         const midY = Math.round(y + h / 2);
                         parts.push('<line x1="' + sx + '" y1="' + midY + '" x2="' + (sx + connectorW) + '" y2="' + midY + '" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="3 2"/>');
                         sx += connectorW;
-                        renderCard(sx, y, spouseW, h, metaMap[spouseXref], false, true);
+                        renderCard(spouseXref, sx, y, spouseW, h, metaMap[spouseXref], false, true);
                         sx += spouseW;
                     });
                 }

@@ -174,7 +174,7 @@ $graph_payload = [
                             <div class="wt-da-spouses">
                                 <?php foreach ($attached_spouses as $spouse) : ?>
                                     <div class="wt-da-spouse-connector" aria-hidden="true"></div>
-                                    <div class="wt-da-spouse-box" title="<?= e(I18N::translate('Spouse (not on a direct path)')) ?>">
+                                    <div class="wt-da-spouse-box" data-xref="<?= e($spouse->xref()) ?>" title="<?= e(I18N::translate('Spouse (not on a direct path)')) ?>">
                                         <?= view('chart-box', ['individual' => $spouse]) ?>
                                     </div>
                                 <?php endforeach ?>
