@@ -38,6 +38,7 @@ $descendant = $result['descendant'];
 
 // UP = Descendant first (walking upward to ancestor); DOWN/RIGHT = Ancestor first (walking downward to descendant).
 $ancestor_first = $direction !== DirectAncestorsModule::DIR_UP;
+$is_vertical    = $direction === DirectAncestorsModule::DIR_DOWN || $direction === DirectAncestorsModule::DIR_UP;
 ?>
 
 <div class="wt-da-paths-root">
@@ -52,6 +53,7 @@ $ancestor_first = $direction !== DirectAncestorsModule::DIR_UP;
         <?php endif ?>
     </p>
 
+    <div class="<?= $is_vertical ? 'wt-da-paths-grid--vertical' : 'wt-da-paths-grid--horizontal' ?>">
     <?php foreach ($paths as $index => $raw_path) :
         // Orient path according to selected direction.
         $starts_with_ancestor = $raw_path[0] === $ancestor->xref();
@@ -81,7 +83,7 @@ $ancestor_first = $direction !== DirectAncestorsModule::DIR_UP;
                 <?php endif ?>
             </h3>
 
-            <div class="wt-da-path-chain d-flex flex-wrap align-items-center gap-2">
+            <div class="wt-da-path-chain <?= $is_vertical ? 'wt-da-path-chain--vertical' : 'wt-da-path-chain--horizontal' ?>">
                 <?php foreach ($path as $step_idx => $xref) :
                     if ($step_idx % 2 === 1) :
                         $next_indi = $nodes[$step_idx + 1] ?? null;
@@ -103,11 +105,18 @@ $ancestor_first = $direction !== DirectAncestorsModule::DIR_UP;
                             }
                         }
                         ?>
-                        <span class="wt-da-step-arrow text-muted">
-                            <?php if ($step_label !== '') : ?>
-                                <span class="wt-da-step-label"><?= e($step_label) ?></span>
+                        <span class="wt-da-step-arrow <?= $is_vertical ? 'wt-da-step-arrow--vertical' : '' ?> text-muted">
+                            <?php if ($is_vertical) : ?>
+                                <span aria-hidden="true">↓</span>
+                                <?php if ($step_label !== '') : ?>
+                                    <span class="wt-da-step-label"><?= e($step_label) ?></span>
+                                <?php endif ?>
+                            <?php else : ?>
+                                <?php if ($step_label !== '') : ?>
+                                    <span class="wt-da-step-label"><?= e($step_label) ?></span>
+                                <?php endif ?>
+                                <span aria-hidden="true">→</span>
                             <?php endif ?>
-                            <span aria-hidden="true">→</span>
                         </span>
                     <?php else :
                         $indi = $nodes[$step_idx] ?? null;
@@ -147,4 +156,5 @@ $ancestor_first = $direction !== DirectAncestorsModule::DIR_UP;
             </div>
         </section>
     <?php endforeach ?>
+    </div>
 </div>
