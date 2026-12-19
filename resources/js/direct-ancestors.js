@@ -321,14 +321,12 @@
                 if (!el) {
                     return;
                 }
-                const rect = el.getBoundingClientRect();
-                const width = Math.max(120, Math.ceil(rect.width));
-                const height = Math.max(48, Math.ceil(rect.height));
+                const width = Math.max(200, Math.ceil(el.offsetWidth));
+                const height = Math.max(72, Math.ceil(el.offsetHeight));
 
                 const primaryEl = el.querySelector('.wt-da-primary');
-                const primaryRect = primaryEl ? primaryEl.getBoundingClientRect() : rect;
-                const primaryW = Math.ceil(primaryRect.width);
-                const primaryH = Math.ceil(primaryRect.height);
+                const primaryW = Math.ceil(primaryEl ? primaryEl.offsetWidth : width);
+                const primaryH = Math.ceil(primaryEl ? primaryEl.offsetHeight : height);
 
                 const isPaired = el.classList.contains('wt-da-node--paired');
                 const nodeDef = {
@@ -381,9 +379,9 @@
                     'elk.algorithm': 'layered',
                     'elk.direction': direction,
                     'elk.edgeRouting': 'ORTHOGONAL',
-                    'elk.spacing.nodeNode': '28',
-                    'elk.layered.spacing.nodeNodeBetweenLayers': '44',
-                    'elk.layered.spacing.edgeNodeBetweenLayers': '18',
+                    'elk.spacing.nodeNode': '32',
+                    'elk.layered.spacing.nodeNodeBetweenLayers': '56',
+                    'elk.layered.spacing.edgeNodeBetweenLayers': '20',
                     'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
                     'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
                 },

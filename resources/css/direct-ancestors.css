@@ -73,6 +73,26 @@
     transition: opacity 120ms ease;
 }
 
+.wt-da-primary .wt-chart-box,
+.wt-da-spouse-box .wt-chart-box,
+.wt-da-path-box .wt-chart-box {
+    width: 17rem;
+    min-width: 17rem;
+    max-width: 17rem;
+    height: auto !important;
+    min-height: 5.5rem;
+    max-height: none !important;
+    overflow: visible;
+    box-sizing: border-box;
+    padding: 0.35rem 0.5rem;
+}
+
+.wt-da-primary .wt-chart-box .NAME,
+.wt-da-spouse-box .wt-chart-box .NAME,
+.wt-da-path-box .wt-chart-box .NAME {
+    white-space: normal;
+}
+
 .wt-da-node.is-dimmed {
     opacity: 0.22;
 }
