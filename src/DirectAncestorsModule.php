@@ -48,6 +48,10 @@ class DirectAncestorsModule extends AbstractModule implements
     public const DIR_UP    = 'UP';
     public const DIR_RIGHT = 'RIGHT';
 
+    public const ALIGN_DESCENDANT = 'descendant';
+    public const ALIGN_ANCESTOR   = 'ancestor';
+    public const ALIGN_COMPACT    = 'compact';
+
     public const DEFAULT_MAX_PATHS = 100;
     public const MAX_ALLOWED_PATHS = 500;
 
@@ -161,6 +165,7 @@ class DirectAncestorsModule extends AbstractModule implements
             $post_xref2     = Validator::parsedBody($request)->string('xref2', '');
             $post_view      = $this->normalizeView(Validator::parsedBody($request)->string('view', self::VIEW_DIAGRAM));
             $post_direction = $this->normalizeDirection(Validator::parsedBody($request)->string('direction', self::DIR_DOWN));
+            $post_alignment = $this->normalizeAlignment(Validator::parsedBody($request)->string('alignment', self::ALIGN_DESCENDANT));
             $post_spouses   = Validator::parsedBody($request)->boolean('spouses', false);
             $post_max_paths = $this->normalizeMaxPaths(Validator::parsedBody($request)->integer('max_paths', self::DEFAULT_MAX_PATHS));
 
@@ -169,6 +174,7 @@ class DirectAncestorsModule extends AbstractModule implements
                 'xref'      => $post_xref,
                 'view'      => $post_view,
                 'direction' => $post_direction,
+                'alignment' => $post_alignment,
                 'spouses'   => $post_spouses ? '1' : '0',
                 'max_paths' => $post_max_paths,
             ];
@@ -183,6 +189,7 @@ class DirectAncestorsModule extends AbstractModule implements
         $xref2     = Validator::queryParams($request)->string('xref2', '');
         $view_mode = $this->normalizeView(Validator::queryParams($request)->string('view', self::VIEW_DIAGRAM));
         $direction = $this->normalizeDirection(Validator::queryParams($request)->string('direction', self::DIR_DOWN));
+        $alignment = $this->normalizeAlignment(Validator::queryParams($request)->string('alignment', self::ALIGN_DESCENDANT));
         $spouses   = Validator::queryParams($request)->boolean('spouses', false);
         $max_paths = $this->normalizeMaxPaths(Validator::queryParams($request)->integer('max_paths', self::DEFAULT_MAX_PATHS));
         $ajax      = Validator::queryParams($request)->boolean('ajax', false);
@@ -220,6 +227,7 @@ class DirectAncestorsModule extends AbstractModule implements
                 $subgraph = $this->direct_ancestor_service->buildDirectSubgraph($individual1, $individual2, $spouses);
 
                 return $this->viewResponse($this->name() . '::diagram', [
+                    'alignment'   => $alignment,
                     'direction'   => $direction,
                     'individual1' => $individual1,
                     'individual2' => $individual2,
@@ -238,6 +246,7 @@ class DirectAncestorsModule extends AbstractModule implements
 
             $ajax_url = $this->chartUrl($individual1, [
                 'ajax'      => '1',
+                'alignment' => $alignment,
                 'direction' => $direction,
                 'max_paths' => $max_paths,
                 'spouses'   => $spouses ? '1' : '0',
@@ -251,6 +260,8 @@ class DirectAncestorsModule extends AbstractModule implements
 
         return $this->viewResponse($this->name() . '::page', [
             'ajax_url'          => $ajax_url,
+            'alignment'         => $alignment,
+            'alignment_options' => $this->alignmentOptions(),
             'direction'         => $direction,
             'direction_options' => $this->directionOptions(),
             'individual1'       => $individual1,
@@ -288,6 +299,18 @@ class DirectAncestorsModule extends AbstractModule implements
         ];
     }
 
+    /**
+     * @return array<string, string>
+     */
+    private function alignmentOptions(): array
+    {
+        return [
+            self::ALIGN_DESCENDANT => I18N::translate('Align generations from descendant'),
+            self::ALIGN_ANCESTOR   => I18N::translate('Align generations from ancestor'),
+            self::ALIGN_COMPACT    => I18N::translate('Compact (minimize line length)'),
+        ];
+    }
+
     private function normalizeView(string $view): string
     {
         return array_key_exists($view, $this->viewOptions()) ? $view : self::VIEW_DIAGRAM;
@@ -296,6 +319,11 @@ class DirectAncestorsModule extends AbstractModule implements
     private function normalizeDirection(string $direction): string
     {
         return array_key_exists($direction, $this->directionOptions()) ? $direction : self::DIR_DOWN;
+    }
+
+    private function normalizeAlignment(string $alignment): string
+    {
+        return array_key_exists($alignment, $this->alignmentOptions()) ? $alignment : self::ALIGN_DESCENDANT;
     }
 
     private function normalizeMaxPaths(int $max_paths): int

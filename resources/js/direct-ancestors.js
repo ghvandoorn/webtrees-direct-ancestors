@@ -110,6 +110,7 @@
         }
 
         const direction = payload.direction || 'DOWN';
+        const alignment = payload.alignment || 'descendant';
         const nodeElements = new Map();
         root.querySelectorAll('.wt-da-node').forEach(function (el) {
             nodeElements.set(el.dataset.xref, el);
@@ -372,6 +373,10 @@
                 };
             });
 
+            const layeringStrategy = alignment === 'ancestor'
+                ? 'LONGEST_PATH_SOURCE'
+                : (alignment === 'compact' ? 'NETWORK_SIMPLEX' : 'LONGEST_PATH');
+
             const elk = new window.ELK();
             const elkGraph = {
                 id: 'root',
@@ -379,6 +384,7 @@
                     'elk.algorithm': 'layered',
                     'elk.direction': direction,
                     'elk.edgeRouting': 'ORTHOGONAL',
+                    'elk.layered.layering.strategy': layeringStrategy,
                     'elk.spacing.nodeNode': '32',
                     'elk.layered.spacing.nodeNodeBetweenLayers': '56',
                     'elk.layered.spacing.edgeNodeBetweenLayers': '20',
@@ -395,8 +401,15 @@
                 return;
             }
 
-            state.graphWidth = Math.ceil(layout.width || 800);
-            state.graphHeight = Math.ceil(layout.height || 600);
+            const showGenLabels = alignment !== 'compact';
+            const isHorizontal = direction === 'RIGHT';
+            const offsetX = showGenLabels && !isHorizontal ? 68 : 0;
+            const offsetY = showGenLabels && isHorizontal ? 30 : 0;
+
+            const rawW = Math.ceil(layout.width || 800);
+            const rawH = Math.ceil(layout.height || 600);
+            state.graphWidth = rawW + offsetX;
+            state.graphHeight = rawH + offsetY;
 
             svg.setAttribute('width', String(state.graphWidth));
             svg.setAttribute('height', String(state.graphHeight));
@@ -406,19 +419,112 @@
                 svg.removeChild(svg.firstChild);
             }
 
+            // Compute generation indices and draw subtle generation guides + labels.
+            if (showGenLabels) {
+                const genByNode = new Map();
+                const visiting = new Set();
+
+                function getGen(xref) {
+                    if (genByNode.has(xref)) {
+                        return genByNode.get(xref);
+                    }
+                    if (visiting.has(xref)) {
+                        return 0;
+                    }
+                    visiting.add(xref);
+                    let g = 0;
+                    if (alignment === 'ancestor') {
+                        if (xref === payload.ancestor) {
+                            g = 0;
+                        } else {
+                            const ps = parentsOf.get(xref) || [];
+                            for (const p of ps) {
+                                g = Math.max(g, getGen(p) + 1);
+                            }
+                        }
+                    } else {
+                        if (xref === payload.descendant) {
+                            g = 0;
+                        } else {
+                            const cs = childrenOf.get(xref) || [];
+                            for (const c of cs) {
+                                g = Math.max(g, getGen(c) + 1);
+                            }
+                        }
+                    }
+                    visiting.delete(xref);
+                    genByNode.set(xref, g);
+                    return g;
+                }
+
+                const bandByGen = new Map();
+                (layout.children || []).forEach(function (child) {
+                    const g = getGen(child.id);
+                    const start = isHorizontal ? (child.x || 0) : (child.y || 0);
+                    const end = start + (isHorizontal ? (child.width || 0) : (child.height || 0));
+                    if (!bandByGen.has(g)) {
+                        bandByGen.set(g, { min: start, max: end });
+                    } else {
+                        const b = bandByGen.get(g);
+                        b.min = Math.min(b.min, start);
+                        b.max = Math.max(b.max, end);
+                    }
+                });
+
+                const sortedGens = Array.from(bandByGen.keys()).sort(function (a, b) { return a - b; });
+                sortedGens.forEach(function (g) {
+                    const band = bandByGen.get(g);
+                    const center = (band.min + band.max) / 2;
+
+                    const guide = document.createElementNS(SVG_NS, 'line');
+                    guide.setAttribute('class', 'wt-da-gen-guide');
+
+                    const label = document.createElementNS(SVG_NS, 'text');
+                    label.setAttribute('class', 'wt-da-gen-label');
+                    label.textContent = 'Gen ' + g;
+
+                    if (isHorizontal) {
+                        const cx = Math.round(center + offsetX);
+                        guide.setAttribute('x1', String(cx));
+                        guide.setAttribute('y1', String(offsetY - 6));
+                        guide.setAttribute('x2', String(cx));
+                        guide.setAttribute('y2', String(state.graphHeight));
+
+                        label.setAttribute('x', String(cx));
+                        label.setAttribute('y', '16');
+                        label.setAttribute('text-anchor', 'middle');
+                    } else {
+                        const cy = Math.round(center + offsetY);
+                        guide.setAttribute('x1', String(offsetX - 8));
+                        guide.setAttribute('y1', String(cy));
+                        guide.setAttribute('x2', String(state.graphWidth));
+                        guide.setAttribute('y2', String(cy));
+
+                        label.setAttribute('x', String(offsetX - 14));
+                        label.setAttribute('y', String(cy + 4));
+                        label.setAttribute('text-anchor', 'end');
+                    }
+
+                    svg.appendChild(guide);
+                    svg.appendChild(label);
+                });
+            }
+
             // Position HTML chart-box nodes.
             (layout.children || []).forEach(function (child) {
                 const el = nodeElements.get(child.id);
                 if (el) {
-                    el.style.left = Math.round(child.x || 0) + 'px';
-                    el.style.top = Math.round(child.y || 0) + 'px';
+                    el.style.left = Math.round((child.x || 0) + offsetX) + 'px';
+                    el.style.top = Math.round((child.y || 0) + offsetY) + 'px';
                 }
             });
 
             // Draw parent -> child edges.
             (layout.edges || []).forEach(function (edge) {
                 (edge.sections || []).forEach(function (sec) {
-                    const pts = [sec.startPoint].concat(sec.bendPoints || [], [sec.endPoint]);
+                    const pts = [sec.startPoint].concat(sec.bendPoints || [], [sec.endPoint]).map(function (pt) {
+                        return { x: pt.x + offsetX, y: pt.y + offsetY };
+                    });
                     const pathEl = document.createElementNS(SVG_NS, 'path');
                     pathEl.setAttribute('class', 'wt-da-edge');
                     pathEl.setAttribute('d', buildRoundedPath(pts));

@@ -8,6 +8,7 @@ use Fisharebest\Webtrees\Tree;
 use Ghvandoorn\Webtrees\DirectAncestors\DirectAncestorsModule;
 
 /**
+ * @var string                  $alignment
  * @var string                  $direction
  * @var Individual              $individual1
  * @var Individual              $individual2
@@ -51,6 +52,7 @@ $gen_label = $min_gen === $max_gen
     : I18N::translate('%1$s–%2$s generations', I18N::number($min_gen), I18N::number($max_gen));
 
 $graph_payload = [
+    'alignment'       => $alignment,
     'direction'       => $direction,
     'ancestor'        => $ancestor->xref(),
     'descendant'      => $descendant->xref(),

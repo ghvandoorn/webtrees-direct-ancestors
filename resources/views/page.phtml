@@ -10,6 +10,8 @@ use Ghvandoorn\Webtrees\DirectAncestors\DirectAncestorsModule;
 
 /**
  * @var string                  $ajax_url
+ * @var string                  $alignment
+ * @var array<string, string>   $alignment_options
  * @var string                  $direction
  * @var array<string, string>   $direction_options
  * @var Individual|null         $individual1
@@ -70,6 +72,15 @@ $is_list = $view_mode === DirectAncestorsModule::VIEW_LIST;
         </label>
         <div class="col-sm-9 wt-page-options-value">
             <?= view('components/select', ['name' => 'direction', 'id' => 'direction', 'options' => $direction_options, 'selected' => $direction]) ?>
+        </div>
+    </div>
+
+    <div class="row wt-da-opt-diagram<?= $is_list ? ' d-none' : '' ?>">
+        <label class="col-sm-3 col-form-label wt-page-options-label" for="alignment">
+            <?= I18N::translate('Generation alignment') ?>
+        </label>
+        <div class="col-sm-9 wt-page-options-value">
+            <?= view('components/select', ['name' => 'alignment', 'id' => 'alignment', 'options' => $alignment_options, 'selected' => $alignment]) ?>
         </div>
     </div>
 

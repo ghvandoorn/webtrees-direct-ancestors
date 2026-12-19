@@ -57,6 +57,20 @@
     stroke-dasharray: 4 3;
 }
 
+.wt-da-gen-guide {
+    fill: none;
+    stroke: rgba(128, 128, 128, 0.2);
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+}
+
+.wt-da-gen-label {
+    fill: #6c757d;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: system-ui, -apple-system, sans-serif;
+}
+
 .wt-da-nodes-layer {
     position: absolute;
     top: 0;
