@@ -97,6 +97,7 @@
         const svg = root.querySelector('.wt-da-edges-svg');
         const statusEl = root.querySelector('.wt-da-highlight-status');
         const clearBtn = root.querySelector('[data-wt-da-action="clear-highlight"]');
+        const fullscreenBtn = root.querySelector('[data-wt-da-action="fullscreen"]');
         const exportPanel = root.querySelector('.wt-da-export-panel');
         const exportAnonInput = root.querySelector('[data-wt-da-export-anon="1"]');
         const exportYearsInput = root.querySelector('[data-wt-da-export-years="1"]');
@@ -582,6 +583,30 @@
             zoomAt(factor, ev.clientX, ev.clientY);
         }, { passive: false });
 
+        function setFullscreen(enabled) {
+            root.classList.toggle('is-fullscreen', enabled);
+            document.body.style.overflow = enabled ? 'hidden' : '';
+            if (fullscreenBtn) {
+                fullscreenBtn.textContent = enabled
+                    ? (fullscreenBtn.dataset.labelExit || 'Exit fullscreen')
+                    : (fullscreenBtn.dataset.labelEnter || 'Fullscreen');
+                fullscreenBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+            }
+            requestAnimationFrame(fitToViewport);
+        }
+
+        document.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape' && root.classList.contains('is-fullscreen')) {
+                setFullscreen(false);
+            }
+        });
+
+        window.addEventListener('resize', function () {
+            if (root.classList.contains('is-fullscreen')) {
+                fitToViewport();
+            }
+        });
+
         // Toolbar buttons.
         root.querySelectorAll('[data-wt-da-action]').forEach(function (btn) {
             btn.addEventListener('click', function () {
@@ -601,6 +626,8 @@
                     state.tx = PADDING;
                     state.ty = PADDING;
                     applyTransform();
+                } else if (action === 'fullscreen') {
+                    setFullscreen(!root.classList.contains('is-fullscreen'));
                 } else if (action === 'clear-highlight') {
                     state.selectedXref = null;
                     updateHighlight();
