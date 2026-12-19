@@ -395,6 +395,18 @@
                         parts.push('<text x="' + textX + '" y="' + (startY + nameLines.length * 16 + 4) + '" font-size="11.5" fill="#59636e">' + escapeXml(meta.lifespan) + '</text>');
                     }
                 }
+
+                const convCounts = payload.convergenceCounts || {};
+                const convCount = !isSpouse ? convCounts[xref] : 0;
+                if (convCount && convCount > 1) {
+                    const badgeText = convCount + ' paths';
+                    const badgeW = Math.max(48, badgeText.length * 6.5 + 14);
+                    const badgeX = x + w - badgeW - 6;
+                    const badgeY = y - 10;
+                    parts.push('<rect x="' + badgeX + '" y="' + badgeY + '" width="' + badgeW + '" height="18" rx="9" fill="#0d6efd" stroke="#ffffff" stroke-width="1.5"/>');
+                    parts.push('<text x="' + (badgeX + badgeW / 2) + '" y="' + (badgeY + 12.5) + '" text-anchor="middle" font-size="10.5" font-weight="600" fill="#ffffff">' + escapeXml(badgeText) + '</text>');
+                }
+
                 parts.push('</g>');
             }
 

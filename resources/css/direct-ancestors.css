@@ -114,6 +114,27 @@
     transition: opacity 120ms ease;
 }
 
+.wt-da-primary {
+    position: relative;
+}
+
+.wt-da-path-badge {
+    position: absolute;
+    top: -10px;
+    right: 6px;
+    z-index: 2;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #ffffff;
+    background: #0d6efd;
+    border: 1.5px solid var(--bs-body-bg, #ffffff);
+    pointer-events: auto;
+    white-space: nowrap;
+}
+
 .wt-da-primary .wt-chart-box,
 .wt-da-spouse-box .wt-chart-box,
 .wt-da-path-box .wt-chart-box {

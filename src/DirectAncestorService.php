@@ -133,15 +133,26 @@ class DirectAncestorService
 
         $edges = [];
         $clean_children = [];
+        $clean_parents  = [];
         foreach ($edge_map as $edge) {
             if (isset($kept_individuals[$edge['parent']], $kept_individuals[$edge['child']])) {
                 $edges[] = $edge;
                 $clean_children[$edge['parent']][] = $edge['child'];
+                $clean_parents[$edge['child']][]   = $edge['parent'];
             }
         }
 
         // Compute exact path count and min/max generation depth via DP on the DAG.
         $path_stats = $this->computeDagPathStats($clean_children, $ancestor_xref, $descendant_xref);
+
+        // Compute convergence/split hotspot path counts for intermediate nodes.
+        $convergence_counts = $this->computeConvergenceCounts(
+            $clean_children,
+            $clean_parents,
+            $ancestor_xref,
+            $descendant_xref,
+            array_keys($kept_individuals)
+        );
 
         // Optionally attach off-path spouses from traversed families.
         /** @var array<string, Individual[]> $spouses_by_parent */
@@ -183,10 +194,11 @@ class DirectAncestorService
             'edges'             => $edges,
             'spouses_by_parent' => $spouses_by_parent,
             'on_path_couples'   => array_values($on_path_couples),
-            'total_paths'       => $path_stats['total_paths'],
-            'min_generations'   => $path_stats['min_generations'],
-            'max_generations'   => $path_stats['max_generations'],
-            'direct_cor'        => $path_stats['direct_cor'],
+            'total_paths'        => $path_stats['total_paths'],
+            'min_generations'    => $path_stats['min_generations'],
+            'max_generations'    => $path_stats['max_generations'],
+            'direct_cor'         => $path_stats['direct_cor'],
+            'convergence_counts' => $convergence_counts,
         ];
     }
 
@@ -277,10 +289,11 @@ class DirectAncestorService
             'edges'             => [],
             'spouses_by_parent' => [],
             'on_path_couples'   => [],
-            'total_paths'       => 0,
-            'min_generations'   => 0,
-            'max_generations'   => 0,
-            'direct_cor'        => 0.0,
+            'total_paths'        => 0,
+            'min_generations'    => 0,
+            'max_generations'    => 0,
+            'direct_cor'         => 0.0,
+            'convergence_counts' => [],
         ];
     }
 
@@ -463,6 +476,84 @@ class DirectAncestorService
             'max_generations' => max(0, $res['max']),
             'direct_cor'      => $res['cor'],
         ];
+    }
+
+    /**
+     * Compute the number of direct paths passing through each intermediate
+     * convergence/split node (in-degree > 1 or out-degree > 1) in O(V + E).
+     *
+     * @param array<string, string[]> $children_of
+     * @param array<string, string[]> $parents_of
+     * @param string                  $ancestor
+     * @param string                  $descendant
+     * @param string[]                $nodes
+     *
+     * @return array<string, int>
+     */
+    private function computeConvergenceCounts(
+        array $children_of,
+        array $parents_of,
+        string $ancestor,
+        string $descendant,
+        array $nodes
+    ): array {
+        $cap = 1000000000;
+
+        $count_paths = static function (array $adj, string $target) use ($cap): array {
+            $memo     = [];
+            $visiting = [];
+
+            $dfs = static function (string $node) use (&$dfs, &$memo, &$visiting, $adj, $target, $cap): int {
+                if ($node === $target) {
+                    return 1;
+                }
+                if (isset($memo[$node])) {
+                    return $memo[$node];
+                }
+                if (isset($visiting[$node])) {
+                    return 0;
+                }
+                $visiting[$node] = true;
+                $sum = 0;
+                foreach ($adj[$node] ?? [] as $next) {
+                    $sum += $dfs($next);
+                    if ($sum > $cap) {
+                        $sum = $cap;
+                        break;
+                    }
+                }
+                unset($visiting[$node]);
+                $memo[$node] = $sum;
+                return $sum;
+            };
+
+            return [$dfs];
+        };
+
+        [$to_descendant] = $count_paths($children_of, $descendant);
+        [$to_ancestor]   = $count_paths($parents_of, $ancestor);
+
+        $counts = [];
+        foreach ($nodes as $xref) {
+            if ($xref === $ancestor || $xref === $descendant) {
+                continue;
+            }
+            $in_deg  = count($parents_of[$xref] ?? []);
+            $out_deg = count($children_of[$xref] ?? []);
+            if ($in_deg <= 1 && $out_deg <= 1) {
+                continue;
+            }
+            $up   = $to_ancestor($xref);
+            $down = $to_descendant($xref);
+            if ($up > 0 && $down > 0) {
+                $through = $up > intdiv($cap, max(1, $down)) ? $cap : $up * $down;
+                if ($through > 1) {
+                    $counts[$xref] = $through;
+                }
+            }
+        }
+
+        return $counts;
     }
 
     /**

@@ -37,6 +37,8 @@ $edges = $subgraph['edges'];
 $spouses_by_parent = $subgraph['spouses_by_parent'];
 /** @var array<int, array{0: string, 1: string}> $on_path_couples */
 $on_path_couples = $subgraph['on_path_couples'];
+/** @var array<string, int> $convergence_counts */
+$convergence_counts = $subgraph['convergence_counts'] ?? [];
 
 $total_paths = (int) $subgraph['total_paths'];
 $min_gen     = (int) $subgraph['min_generations'];
@@ -88,19 +90,20 @@ $summary_text = I18N::plural('%s direct path', '%s direct paths', $total_paths, 
     . ' · ' . I18N::translate('Direct CoR: %s', $cor_display);
 
 $graph_payload = [
-    'alignment'       => $alignment,
-    'direction'       => $direction,
-    'ancestor'        => $ancestor->xref(),
-    'descendant'      => $descendant->xref(),
-    'nodes'           => array_keys($individuals),
-    'edges'           => $edges,
-    'onPathCouples'   => $on_path_couples,
-    'pairedParents'   => array_keys($spouses_by_parent),
-    'spousesByParent' => $spouses_payload,
-    'nodeMeta'        => $node_meta,
-    'summaryText'     => $summary_text,
-    'privateLabel'    => I18N::translate('Private'),
-    'currentYear'     => (int) date('Y'),
+    'alignment'         => $alignment,
+    'direction'         => $direction,
+    'ancestor'          => $ancestor->xref(),
+    'descendant'        => $descendant->xref(),
+    'nodes'             => array_keys($individuals),
+    'edges'             => $edges,
+    'onPathCouples'     => $on_path_couples,
+    'pairedParents'     => array_keys($spouses_by_parent),
+    'spousesByParent'   => $spouses_payload,
+    'nodeMeta'          => $node_meta,
+    'convergenceCounts' => $convergence_counts,
+    'summaryText'       => $summary_text,
+    'privateLabel'      => I18N::translate('Private'),
+    'currentYear'       => (int) date('Y'),
 ];
 ?>
 
@@ -169,6 +172,12 @@ $graph_payload = [
                          data-xref="<?= e($xref) ?>"
                          data-name="<?= e(strip_tags($indi->fullName())) ?>">
                         <div class="wt-da-primary">
+                            <?php if (isset($convergence_counts[$xref])) :
+                                $conv_count = $convergence_counts[$xref]; ?>
+                                <span class="wt-da-path-badge" title="<?= e(I18N::plural('%s direct path passes through this individual', '%s direct paths pass through this individual', $conv_count, I18N::number($conv_count))) ?>">
+                                    <?= I18N::plural('%s path', '%s paths', $conv_count, I18N::number($conv_count)) ?>
+                                </span>
+                            <?php endif ?>
                             <?= view('chart-box', ['individual' => $indi]) ?>
                         </div>
                         <?php if ($is_paired) : ?>
