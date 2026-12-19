@@ -1,10 +1,12 @@
 # Direct Ancestor Paths (`webtrees-direct-ancestors`)
 
-A standalone [webtrees](https://webtrees.net/) 2 custom module that finds and visualizes **all direct ancestor/descendant paths** between two individuals.
+A standalone [webtrees](https://webtrees.net/) 2 custom module that finds and visualizes **all direct ancestor/descendant paths** between one or more descendants and a target ancestor.
 
 It is designed for family trees with pedigree collapse (implex), where:
 - Shortest-path relationship charts omit additional direct lines, and
 - Full pedigree or common-ancestor charts can become very large or run out of memory on deep trees.
+
+![Merged DAG diagram showing direct ancestor paths](docs/merged-diagram.png)
 
 ---
 
@@ -12,17 +14,41 @@ It is designed for family trees with pedigree collapse (implex), where:
 
 - **Merged DAG Diagram**
   - Computes the exact pruned ancestor/descendant subgraph via bidirectional BFS, merging shared ancestors into a single box (no path cap or truncation required).
+  - Supports **one or multiple descendants** tracing up to a shared ancestor — useful for cousin collaboration and DNA triangulation.
   - Renders native webtrees `chart-box` cards — preserving portrait thumbnails, active theme styling, privacy rules, and links to individual pages.
-  - **Generation alignment** with subtle `Gen 0, Gen 1, …` guide lines: align from descendant, align from ancestor, or use a compact layout.
-  - **Orientation**: Ancestor at top, Descendant at top, or Ancestor on left.
-  - **Optional spouses**: Show spouses of individuals on direct paths, anchored beside their partner.
-  - **Interactive navigation**: Click any card (outside its link) to highlight all direct paths passing through that person; drag to pan and scroll (or use toolbar buttons) to zoom and fit.
-  - **Export & Share (SVG / PNG)**: Download the diagram as a vector SVG or high-resolution PNG, with an optional privacy toggle to anonymize individuals younger than *N* years before sharing outside the family.
+  - Highlights **convergence points** with path-count badges (e.g. `4 paths`) and **shared ancestors** across multiple descendants with purple `Shared` badges.
+  - Supports **generation alignment** with subtle `Gen 0, Gen 1, …` guide lines, all **4 orientations**, optional **spouses**, **fullscreen mode**, click-to-highlight, and pan/zoom.
+  - **Export & Share (SVG / PNG)** with embedded portrait thumbnails and an optional privacy toggle to anonymize individuals younger than *N* years before sharing outside the family.
 - **Path List View**
-  - Lists individual direct paths ordered shortest-first via bidirectional BFS + IDA\* (with a configurable maximum path limit, default 100, max 500).
-  - Supports vertical side-by-side columns (Ancestor at top / Descendant at top) or horizontal wrapping chains (Ancestor on left), with relationship labels and optional spouses.
+  - Lists individual direct paths ordered shortest-first via bidirectional BFS + IDA\* (grouped per descendant when multiple descendants are selected).
+  - Supports vertical side-by-side columns or horizontal wrapping chains, with localized relationship labels and optional spouses.
 - **Direct-Path CoR Contribution**
   - Displays the uncorrected Coefficient of Relationship contribution ($\sum 2^{-g_i}$) across the direct paths alongside path count, unique individual count, and generation span.
+
+---
+
+## Available Options
+
+### Chart Form Options
+
+| Option | Values / Behavior | Applies to |
+| --- | --- | --- |
+| **Descendant(s)** | Select one descendant, or click **+ Add another descendant** to trace multiple cousins/siblings to the same ancestor. Single-pair lookups also auto-detect direction symmetrically if entered in reverse order. | Both views |
+| **Ancestor** | The target ancestor to trace direct lines to. | Both views |
+| **Display** | **Merged diagram** (interactive DAG merging shared ancestors) or **Path list** (individual linear chains ordered shortest first). | Both views |
+| **Orientation** | **Ancestor at top**, **Descendant at top**, **Ancestor on left**, or **Ancestor on right**. In Path list mode, top/bottom orientations display vertical side-by-side columns while left/right display horizontal wrapping chains. | Both views |
+| **Generation alignment** | **Align generations from descendant** (parents at Gen 1, grandparents at Gen 2, …), **Align generations from ancestor** (target ancestor at Gen 0; default when multiple descendants are selected), or **Compact** (minimizes connecting line length without generation guides). | Merged diagram |
+| **Show spouses** | Attaches co-parents from traversed families beside their partner on direct paths (styled with a dashed border to distinguish off-path spouses). | Both views |
+| **Maximum paths** | Caps how many shortest paths are enumerated per descendant (`1–500`, default `100`). | Path list |
+
+### Diagram Toolbar & Interactive Controls
+
+- **Click any box** (outside its profile link) to highlight all direct paths passing through that person; click again or press **Clear selection** to reset.
+- **Drag to pan** and **scroll to zoom**, or use **`+`**, **`−`**, **`Fit`**, and **`100%`**.
+- **Fullscreen** expands the diagram to fill the browser window (`Esc` or **Exit fullscreen** to return).
+- **Export** opens the download bar with:
+  - **Anonymize individuals younger than *N* years** (default `100` years, with a live count of how many individuals will be redacted): replaces matching individuals (including endpoints in the title and spouses) with *Private* cards and omits their dates and photos.
+  - **Download SVG** (self-contained vector file with embedded portrait thumbnails for non-anonymized individuals) and **Download PNG** (high-resolution 2× raster image).
 
 ---
 
@@ -72,8 +98,8 @@ It is designed for family trees with pedigree collapse (implex), where:
 ## Usage
 
 1. Open **Charts → Direct ancestor paths** from the main menu, or open any individual's page and choose **Direct ancestor paths** from their chart menu (if your user account is linked to an individual in the tree, both individuals are pre-filled automatically).
-2. Choose **Display** (**Merged diagram** or **Path list**), **Orientation**, **Generation alignment** (diagram view), and whether to **Show spouses**.
-3. Click **view** (or **Swap individuals** to reverse the pair).
+2. Select one or more **Descendant(s)** and an **Ancestor**, then choose your **Display**, **Orientation**, **Generation alignment**, and **Spouses** preferences.
+3. Click **view** (or **Swap individuals** for single-pair lookups).
 
 ---
 
