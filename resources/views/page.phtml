@@ -42,7 +42,7 @@ $is_list = $view_mode === DirectAncestorsModule::VIEW_LIST;
 
     <div class="row">
         <label class="col-sm-3 col-form-label wt-page-options-label" for="xref">
-            <?= I18N::translate('Individual 1') ?>
+            <?= I18N::translate('Descendant(s)') ?>
         </label>
         <div class="col-sm-9 wt-page-options-value">
             <div class="wt-da-primary-indi">
@@ -62,7 +62,7 @@ $is_list = $view_mode === DirectAncestorsModule::VIEW_LIST;
 
             <div class="mt-2">
                 <button type="button" class="btn btn-outline-secondary btn-sm" id="wt-da-add-extra-btn">
-                    + <?= I18N::translate('Add another individual') ?>
+                    + <?= I18N::translate('Add another descendant') ?>
                 </button>
             </div>
 
@@ -79,7 +79,7 @@ $is_list = $view_mode === DirectAncestorsModule::VIEW_LIST;
 
     <div class="row">
         <label class="col-sm-3 col-form-label wt-page-options-label" for="xref2">
-            <?= I18N::translate('Individual 2') ?>
+            <?= I18N::translate('Ancestor') ?>
         </label>
         <div class="col-sm-9 wt-page-options-value">
             <?= view('components/select-individual', ['name' => 'xref2', 'individual' => $individual2, 'tree' => $tree, 'required' => true]) ?>
