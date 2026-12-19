@@ -39,6 +39,13 @@ $descendant = $result['descendant'];
 // UP = Descendant first (walking upward to ancestor); DOWN/RIGHT = Ancestor first (walking downward to descendant).
 $ancestor_first = $direction !== DirectAncestorsModule::DIR_UP;
 $is_vertical    = $direction === DirectAncestorsModule::DIR_DOWN || $direction === DirectAncestorsModule::DIR_UP;
+
+$direct_cor = 0.0;
+foreach ($paths as $p) {
+    $direct_cor += 0.5 ** intdiv(count($p) - 1, 2);
+}
+$cor_decimals = $direct_cor >= 0.01 ? 2 : ($direct_cor >= 0.0001 ? 4 : 6);
+$cor_display  = I18N::percentage($direct_cor, $cor_decimals);
 ?>
 
 <div class="wt-da-paths-root">
@@ -46,6 +53,9 @@ $is_vertical    = $direction === DirectAncestorsModule::DIR_DOWN || $direction =
         <strong>
             <?= I18N::plural('%s direct path found', '%s direct paths found', count($paths), I18N::number(count($paths))) ?>
         </strong>
+        <span class="text-muted">
+            · <span title="<?= e(I18N::translate('Sum of 2^(-g) over all shown direct paths (uncorrected Coefficient of Relationship contribution)')) ?>"><?= I18N::translate('Direct CoR: %s', $cor_display) ?></span>
+        </span>
         <?php if ($truncated) : ?>
             <span class="text-muted">
                 (<?= I18N::translate('Showing the %s shortest direct paths.', I18N::number($max_paths)) ?>)

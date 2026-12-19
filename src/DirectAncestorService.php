@@ -186,6 +186,7 @@ class DirectAncestorService
             'total_paths'       => $path_stats['total_paths'],
             'min_generations'   => $path_stats['min_generations'],
             'max_generations'   => $path_stats['max_generations'],
+            'direct_cor'        => $path_stats['direct_cor'],
         ];
     }
 
@@ -279,6 +280,7 @@ class DirectAncestorService
             'total_paths'       => 0,
             'min_generations'   => 0,
             'max_generations'   => 0,
+            'direct_cor'        => 0.0,
         ];
     }
 
@@ -405,13 +407,14 @@ class DirectAncestorService
     }
 
     /**
-     * Count total paths and min/max generation depth in a DAG (cycle-safe).
+     * Count total paths, min/max generation depth, and direct-path CoR contribution
+     * (sum of 2^-g over all direct paths) in a DAG (cycle-safe).
      *
      * @param array<string, string[]> $children_of
      * @param string                  $ancestor
      * @param string                  $descendant
      *
-     * @return array{total_paths: int, min_generations: int, max_generations: int}
+     * @return array{total_paths: int, min_generations: int, max_generations: int, direct_cor: float}
      */
     private function computeDagPathStats(array $children_of, string $ancestor, string $descendant): array
     {
@@ -420,19 +423,20 @@ class DirectAncestorService
 
         $dfs = static function (string $node) use (&$dfs, &$memo, &$visiting, $children_of, $descendant): array {
             if ($node === $descendant) {
-                return ['count' => 1, 'min' => 0, 'max' => 0];
+                return ['count' => 1, 'min' => 0, 'max' => 0, 'cor' => 1.0];
             }
             if (isset($memo[$node])) {
                 return $memo[$node];
             }
             if (isset($visiting[$node])) {
-                return ['count' => 0, 'min' => PHP_INT_MAX, 'max' => -1];
+                return ['count' => 0, 'min' => PHP_INT_MAX, 'max' => -1, 'cor' => 0.0];
             }
 
             $visiting[$node] = true;
             $total           = 0;
             $min_gen         = PHP_INT_MAX;
             $max_gen         = -1;
+            $cor             = 0.0;
 
             foreach ($children_of[$node] ?? [] as $child) {
                 $res = $dfs($child);
@@ -441,11 +445,12 @@ class DirectAncestorService
                     $total   = $total > 1000000000 ? $total : $total + $res['count'];
                     $min_gen = min($min_gen, $res['min'] + 1);
                     $max_gen = max($max_gen, $res['max'] + 1);
+                    $cor    += 0.5 * $res['cor'];
                 }
             }
 
             unset($visiting[$node]);
-            $memo[$node] = ['count' => $total, 'min' => $min_gen, 'max' => $max_gen];
+            $memo[$node] = ['count' => $total, 'min' => $min_gen, 'max' => $max_gen, 'cor' => $cor];
 
             return $memo[$node];
         };
@@ -456,6 +461,7 @@ class DirectAncestorService
             'total_paths'     => $res['count'],
             'min_generations' => $res['min'] === PHP_INT_MAX ? 0 : $res['min'],
             'max_generations' => max(0, $res['max']),
+            'direct_cor'      => $res['cor'],
         ];
     }
 

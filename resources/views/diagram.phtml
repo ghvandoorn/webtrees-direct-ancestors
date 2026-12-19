@@ -40,7 +40,11 @@ $on_path_couples = $subgraph['on_path_couples'];
 $total_paths = (int) $subgraph['total_paths'];
 $min_gen     = (int) $subgraph['min_generations'];
 $max_gen     = (int) $subgraph['max_generations'];
+$direct_cor  = (float) ($subgraph['direct_cor'] ?? 0.0);
 $node_count  = count($individuals);
+
+$cor_decimals = $direct_cor >= 0.01 ? 2 : ($direct_cor >= 0.0001 ? 4 : 6);
+$cor_display  = I18N::percentage($direct_cor, $cor_decimals);
 
 $gen_label = $min_gen === $max_gen
     ? I18N::plural('%s generation', '%s generations', $min_gen, I18N::number($min_gen))
@@ -66,6 +70,7 @@ $graph_payload = [
             <span class="text-muted">
                 · <?= I18N::plural('%s individual', '%s individuals', $node_count, I18N::number($node_count)) ?>
                 · <?= $gen_label ?>
+                · <span title="<?= e(I18N::translate('Sum of 2^(-g) over all direct paths (uncorrected Coefficient of Relationship contribution)')) ?>"><?= I18N::translate('Direct CoR: %s', $cor_display) ?></span>
             </span>
             <span class="wt-da-highlight-status text-muted ms-2"></span>
         </div>
