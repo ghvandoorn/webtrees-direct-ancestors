@@ -97,6 +97,10 @@
         const svg = root.querySelector('.wt-da-edges-svg');
         const statusEl = root.querySelector('.wt-da-highlight-status');
         const clearBtn = root.querySelector('[data-wt-da-action="clear-highlight"]');
+        const exportPanel = root.querySelector('.wt-da-export-panel');
+        const exportAnonInput = root.querySelector('[data-wt-da-export-anon="1"]');
+        const exportYearsInput = root.querySelector('[data-wt-da-export-years="1"]');
+        const exportCountEl = root.querySelector('[data-wt-da-export-count="1"]');
 
         if (!dataEl || !viewport || !stage || !svg || typeof window.ELK === 'undefined') {
             return;
@@ -139,7 +143,284 @@
             graphWidth: 800,
             graphHeight: 600,
             selectedXref: null,
+            layout: null,
+            offsetX: 0,
+            offsetY: 0,
+            genGuides: [],
+            primaryWidths: new Map(),
         };
+
+        function escapeXml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function wrapText(text, maxChars, maxLines) {
+            const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+            if (words.length === 0) {
+                return [''];
+            }
+            const lines = [];
+            let current = '';
+            for (const word of words) {
+                if (current === '') {
+                    current = word;
+                } else if ((current.length + 1 + word.length) <= maxChars) {
+                    current += ' ' + word;
+                } else {
+                    lines.push(current);
+                    current = word;
+                    if (lines.length === maxLines - 1) {
+                        break;
+                    }
+                }
+            }
+            if (current !== '' && lines.length < maxLines) {
+                const usedWords = lines.join(' ').split(/\s+/).filter(Boolean).length;
+                const remaining = words.slice(usedWords).join(' ');
+                if (remaining.length > maxChars) {
+                    lines.push(remaining.slice(0, Math.max(1, maxChars - 1)) + '…');
+                } else {
+                    lines.push(remaining);
+                }
+            }
+            return lines;
+        }
+
+        function shouldAnonymize(meta, thresholdYears) {
+            if (!meta) {
+                return false;
+            }
+            const currentYear = payload.currentYear || new Date().getFullYear();
+            const year = meta.birthYear > 0 ? meta.birthYear : meta.estBirthYear;
+            if (year > 0) {
+                return (currentYear - year) < thresholdYears;
+            }
+            return !meta.isDead;
+        }
+
+        function getThresholdYears() {
+            const raw = exportYearsInput ? parseInt(exportYearsInput.value, 10) : 100;
+            return Number.isFinite(raw) ? Math.max(1, Math.min(200, raw)) : 100;
+        }
+
+        function updateAnonymizeCount() {
+            if (!exportCountEl) {
+                return;
+            }
+            const anon = exportAnonInput && exportAnonInput.checked;
+            if (!anon) {
+                exportCountEl.textContent = '';
+                return;
+            }
+            const threshold = getThresholdYears();
+            const metaMap = payload.nodeMeta || {};
+            let count = 0;
+            Object.keys(metaMap).forEach(function (xref) {
+                if (shouldAnonymize(metaMap[xref], threshold)) {
+                    count++;
+                }
+            });
+            exportCountEl.textContent = '(' + count + (count === 1 ? ' individual' : ' individuals') + ' will be anonymized)';
+        }
+
+        if (exportAnonInput) {
+            exportAnonInput.addEventListener('change', updateAnonymizeCount);
+        }
+        if (exportYearsInput) {
+            exportYearsInput.addEventListener('input', updateAnonymizeCount);
+        }
+
+        function buildExportSvg(anonymize, thresholdYears) {
+            if (!state.layout) {
+                return null;
+            }
+            const metaMap = payload.nodeMeta || {};
+            const spousesByParent = payload.spousesByParent || {};
+            const privateLabel = payload.privateLabel || 'Private';
+
+            const margin = 24;
+            const headerH = 56;
+            const totalW = state.graphWidth + margin * 2;
+            const totalH = state.graphHeight + headerH + margin * 2;
+
+            const descMeta = metaMap[payload.descendant];
+            const ancMeta = metaMap[payload.ancestor];
+            const descName = (anonymize && shouldAnonymize(descMeta, thresholdYears)) ? privateLabel : (descMeta ? descMeta.name : payload.descendant);
+            const ancName = (anonymize && shouldAnonymize(ancMeta, thresholdYears)) ? privateLabel : (ancMeta ? ancMeta.name : payload.ancestor);
+            const titleText = 'Direct ancestor paths: ' + descName + ' → ' + ancName;
+            const subtitleText = (payload.summaryText || '') + (anonymize ? (' · Anonymized (< ' + thresholdYears + ' yrs)') : '');
+
+            const parts = [];
+            parts.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + totalW + '" height="' + totalH + '" viewBox="0 0 ' + totalW + ' ' + totalH + '">');
+            parts.push('<rect width="100%" height="100%" fill="#ffffff"/>');
+
+            // Title header.
+            parts.push('<g font-family="system-ui, -apple-system, BlinkMacSystemFont, \'Segoe UI\', sans-serif">');
+            parts.push('<text x="' + margin + '" y="' + (margin + 20) + '" font-size="16" font-weight="600" fill="#1f2328">' + escapeXml(titleText) + '</text>');
+            parts.push('<text x="' + margin + '" y="' + (margin + 40) + '" font-size="12" fill="#59636e">' + escapeXml(subtitleText) + '</text>');
+            parts.push('</g>');
+
+            const gx = margin;
+            const gy = margin + headerH;
+            parts.push('<g transform="translate(' + gx + ',' + gy + ')" font-family="system-ui, -apple-system, BlinkMacSystemFont, \'Segoe UI\', sans-serif">');
+
+            // Generation guides & labels.
+            state.genGuides.forEach(function (g) {
+                parts.push('<line x1="' + g.x1 + '" y1="' + g.y1 + '" x2="' + g.x2 + '" y2="' + g.y2 + '" stroke="#d0d7de" stroke-width="1" stroke-dasharray="3 4"/>');
+                parts.push('<text x="' + g.lx + '" y="' + g.ly + '" text-anchor="' + g.anchor + '" font-size="11" font-weight="500" fill="#6c757d">' + escapeXml(g.label) + '</text>');
+            });
+
+            // Edges.
+            (state.layout.edges || []).forEach(function (edge) {
+                (edge.sections || []).forEach(function (sec) {
+                    const pts = [sec.startPoint].concat(sec.bendPoints || [], [sec.endPoint]).map(function (pt) {
+                        return { x: pt.x + state.offsetX, y: pt.y + state.offsetY };
+                    });
+                    parts.push('<path d="' + buildRoundedPath(pts) + '" fill="none" stroke="#6c757d" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>');
+                });
+            });
+
+            function renderCard(x, y, w, h, meta, isEndpoint, isSpouse) {
+                const isAnon = anonymize && shouldAnonymize(meta, thresholdYears);
+                let fill = '#f8f9fa';
+                let stroke = '#adb5bd';
+                if (!isAnon && meta) {
+                    if (meta.sex === 'M') {
+                        fill = '#edf5ff';
+                        stroke = '#79b8ff';
+                    } else if (meta.sex === 'F') {
+                        fill = '#fff0f5';
+                        stroke = '#f692b7';
+                    }
+                }
+                if (isEndpoint && !isSpouse) {
+                    stroke = '#198754';
+                }
+                const strokeW = isEndpoint && !isSpouse ? '2' : '1.4';
+                const dash = isSpouse ? ' stroke-dasharray="4 3"' : '';
+                const opacity = isSpouse ? ' opacity="0.82"' : '';
+
+                parts.push('<g' + opacity + '>');
+                parts.push('<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="5" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + strokeW + '"' + dash + '/>');
+
+                if (isAnon) {
+                    parts.push('<text x="' + (x + 10) + '" y="' + Math.round(y + h / 2 + 4) + '" font-size="13" font-style="italic" fill="#59636e">' + escapeXml(privateLabel) + '</text>');
+                } else if (meta) {
+                    const maxChars = Math.max(18, Math.floor((w - 20) / 7));
+                    const nameLines = wrapText(meta.name, maxChars, 2);
+                    const startY = y + 22;
+                    nameLines.forEach(function (line, i) {
+                        parts.push('<text x="' + (x + 10) + '" y="' + (startY + i * 16) + '" font-size="13" font-weight="600" fill="#1f2328">' + escapeXml(line) + '</text>');
+                    });
+                    if (meta.lifespan) {
+                        parts.push('<text x="' + (x + 10) + '" y="' + (startY + nameLines.length * 16 + 4) + '" font-size="11.5" fill="#59636e">' + escapeXml(meta.lifespan) + '</text>');
+                    }
+                }
+                parts.push('</g>');
+            }
+
+            // Nodes (and attached off-path spouses).
+            (state.layout.children || []).forEach(function (child) {
+                const x = Math.round((child.x || 0) + state.offsetX);
+                const y = Math.round((child.y || 0) + state.offsetY);
+                const h = Math.round(child.height || 88);
+                const spouses = spousesByParent[child.id] || [];
+                const primaryW = state.primaryWidths.get(child.id) || Math.round(child.width || 272);
+                const isEndpoint = child.id === payload.ancestor || child.id === payload.descendant;
+
+                renderCard(x, y, primaryW, h, metaMap[child.id], isEndpoint, false);
+
+                if (spouses.length > 0) {
+                    const connectorW = 14;
+                    const spouseW = Math.max(160, Math.round((child.width - primaryW - connectorW * spouses.length) / spouses.length));
+                    let sx = x + primaryW;
+                    spouses.forEach(function (spouseXref) {
+                        const midY = Math.round(y + h / 2);
+                        parts.push('<line x1="' + sx + '" y1="' + midY + '" x2="' + (sx + connectorW) + '" y2="' + midY + '" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="3 2"/>');
+                        sx += connectorW;
+                        renderCard(sx, y, spouseW, h, metaMap[spouseXref], false, true);
+                        sx += spouseW;
+                    });
+                }
+            });
+
+            parts.push('</g></svg>');
+            return { svg: parts.join(''), width: totalW, height: totalH };
+        }
+
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        }
+
+        function exportDiagram(format) {
+            const anonymize = !!(exportAnonInput && exportAnonInput.checked);
+            const thresholdYears = getThresholdYears();
+            const result = buildExportSvg(anonymize, thresholdYears);
+            if (!result) {
+                return;
+            }
+            const baseName = anonymize ? 'direct-ancestor-paths-anonymized' : 'direct-ancestor-paths';
+            const svgBlob = new Blob([result.svg], { type: 'image/svg+xml;charset=utf-8' });
+
+            if (format === 'svg') {
+                triggerDownload(svgBlob, baseName + '.svg');
+                return;
+            }
+
+            // Render vector SVG to crisp 2x PNG via offscreen canvas (capped safely for large trees).
+            const url = URL.createObjectURL(svgBlob);
+            const img = new Image();
+            img.onload = function () {
+                const maxDim = 12000;
+                const maxPixels = 64000000;
+                let scale = 2;
+                if (result.width * scale > maxDim) {
+                    scale = maxDim / result.width;
+                }
+                if (result.height * scale > maxDim) {
+                    scale = Math.min(scale, maxDim / result.height);
+                }
+                if (result.width * result.height * scale * scale > maxPixels) {
+                    scale = Math.min(scale, Math.sqrt(maxPixels / (result.width * result.height)));
+                }
+                scale = Math.max(0.5, scale);
+
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.ceil(result.width * scale);
+                canvas.height = Math.ceil(result.height * scale);
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.scale(scale, scale);
+                    ctx.drawImage(img, 0, 0, result.width, result.height);
+                    canvas.toBlob(function (pngBlob) {
+                        URL.revokeObjectURL(url);
+                        if (pngBlob) {
+                            triggerDownload(pngBlob, baseName + '.png');
+                        }
+                    }, 'image/png');
+                } else {
+                    URL.revokeObjectURL(url);
+                }
+            };
+            img.onerror = function () {
+                URL.revokeObjectURL(url);
+            };
+            img.src = url;
+        }
 
         function applyTransform() {
             stage.style.transform = 'translate(' + state.tx + 'px, ' + state.ty + 'px) scale(' + state.scale + ')';
@@ -250,6 +531,15 @@
                 } else if (action === 'clear-highlight') {
                     state.selectedXref = null;
                     updateHighlight();
+                } else if (action === 'toggle-export') {
+                    if (exportPanel) {
+                        exportPanel.classList.toggle('d-none');
+                        updateAnonymizeCount();
+                    }
+                } else if (action === 'export-svg') {
+                    exportDiagram('svg');
+                } else if (action === 'export-png') {
+                    exportDiagram('png');
                 }
             });
         });
@@ -328,6 +618,7 @@
                 const primaryEl = el.querySelector('.wt-da-primary');
                 const primaryW = Math.ceil(primaryEl ? primaryEl.offsetWidth : width);
                 const primaryH = Math.ceil(primaryEl ? primaryEl.offsetHeight : height);
+                state.primaryWidths.set(xref, primaryW);
 
                 const isPaired = el.classList.contains('wt-da-node--paired');
                 const nodeDef = {
@@ -408,6 +699,10 @@
 
             const rawW = Math.ceil(layout.width || 800);
             const rawH = Math.ceil(layout.height || 600);
+            state.layout = layout;
+            state.offsetX = offsetX;
+            state.offsetY = offsetY;
+            state.genGuides = [];
             state.graphWidth = rawW + offsetX;
             state.graphHeight = rawH + offsetY;
 
@@ -493,6 +788,11 @@
                         label.setAttribute('x', String(cx));
                         label.setAttribute('y', '16');
                         label.setAttribute('text-anchor', 'middle');
+
+                        state.genGuides.push({
+                            x1: cx, y1: offsetY - 6, x2: cx, y2: state.graphHeight,
+                            lx: cx, ly: 16, anchor: 'middle', label: 'Gen ' + g,
+                        });
                     } else {
                         const cy = Math.round(center + offsetY);
                         guide.setAttribute('x1', String(offsetX - 8));
@@ -503,6 +803,11 @@
                         label.setAttribute('x', String(offsetX - 14));
                         label.setAttribute('y', String(cy + 4));
                         label.setAttribute('text-anchor', 'end');
+
+                        state.genGuides.push({
+                            x1: offsetX - 8, y1: cy, x2: state.graphWidth, y2: cy,
+                            lx: offsetX - 14, ly: cy + 4, anchor: 'end', label: 'Gen ' + g,
+                        });
                     }
 
                     svg.appendChild(guide);

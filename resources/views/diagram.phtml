@@ -51,6 +51,42 @@ $gen_label = $min_gen === $max_gen
     ? I18N::plural('%s generation', '%s generations', $min_gen, I18N::number($min_gen))
     : I18N::translate('%1$s–%2$s generations', I18N::number($min_gen), I18N::number($max_gen));
 
+$extract_meta = static function (Individual $indi): array {
+    $birth_date     = $indi->getBirthDate();
+    $birth_year     = $birth_date->isOK() ? $birth_date->gregorianYear() : 0;
+    $est_birth_date = $indi->getEstimatedBirthDate();
+    $est_birth_year = $est_birth_date->isOK() ? $est_birth_date->gregorianYear() : 0;
+
+    return [
+        'name'         => trim(html_entity_decode(strip_tags($indi->fullName()), ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+        'lifespan'     => trim(html_entity_decode(strip_tags($indi->lifespan()), ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+        'sex'          => $indi->sex(),
+        'birthYear'    => $birth_year,
+        'estBirthYear' => $est_birth_year,
+        'isDead'       => $indi->isDead(),
+    ];
+};
+
+$node_meta       = [];
+$spouses_payload = [];
+foreach ($individuals as $xref => $indi) {
+    $node_meta[$xref] = $extract_meta($indi);
+    if (isset($spouses_by_parent[$xref])) {
+        $spouses_payload[$xref] = [];
+        foreach ($spouses_by_parent[$xref] as $spouse_xref => $spouse) {
+            $spouses_payload[$xref][] = $spouse_xref;
+            if (!isset($node_meta[$spouse_xref])) {
+                $node_meta[$spouse_xref] = $extract_meta($spouse);
+            }
+        }
+    }
+}
+
+$summary_text = I18N::plural('%s direct path', '%s direct paths', $total_paths, I18N::number($total_paths))
+    . ' · ' . I18N::plural('%s individual', '%s individuals', $node_count, I18N::number($node_count))
+    . ' · ' . $gen_label
+    . ' · ' . I18N::translate('Direct CoR: %s', $cor_display);
+
 $graph_payload = [
     'alignment'       => $alignment,
     'direction'       => $direction,
@@ -60,6 +96,11 @@ $graph_payload = [
     'edges'           => $edges,
     'onPathCouples'   => $on_path_couples,
     'pairedParents'   => array_keys($spouses_by_parent),
+    'spousesByParent' => $spouses_payload,
+    'nodeMeta'        => $node_meta,
+    'summaryText'     => $summary_text,
+    'privateLabel'    => I18N::translate('Private'),
+    'currentYear'     => (int) date('Y'),
 ];
 ?>
 
@@ -82,7 +123,26 @@ $graph_payload = [
             <button type="button" class="btn btn-outline-secondary" data-wt-da-action="zoom-out" title="<?= e(I18N::translate('Zoom out')) ?>">−</button>
             <button type="button" class="btn btn-outline-secondary" data-wt-da-action="fit"><?= I18N::translate('Fit') ?></button>
             <button type="button" class="btn btn-outline-secondary" data-wt-da-action="reset"><?= I18N::percentage(1.0) ?></button>
+            <button type="button" class="btn btn-outline-secondary" data-wt-da-action="toggle-export"><?= I18N::translate('Export') ?></button>
             <button type="button" class="btn btn-outline-secondary d-none" data-wt-da-action="clear-highlight"><?= I18N::translate('Clear selection') ?></button>
+        </div>
+    </div>
+
+    <div class="wt-da-export-panel d-none d-print-none mb-2">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <label class="form-check-label d-inline-flex align-items-center gap-1 mb-0">
+                    <input type="checkbox" class="form-check-input mt-0" data-wt-da-export-anon="1">
+                    <span><?= I18N::translate('Anonymize individuals younger than') ?></span>
+                </label>
+                <input type="number" class="form-control form-control-sm wt-da-anon-years" data-wt-da-export-years="1" value="100" min="1" max="200" aria-label="<?= e(I18N::translate('Years')) ?>">
+                <span class="small"><?= I18N::translate('years') ?></span>
+                <span class="small text-muted" data-wt-da-export-count="1"></span>
+            </div>
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-primary" data-wt-da-action="export-svg"><?= I18N::translate('Download SVG') ?></button>
+                <button type="button" class="btn btn-outline-primary" data-wt-da-action="export-png"><?= I18N::translate('Download PNG') ?></button>
+            </div>
         </div>
     </div>
 

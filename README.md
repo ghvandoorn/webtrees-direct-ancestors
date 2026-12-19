@@ -17,6 +17,7 @@ It is designed for family trees with pedigree collapse (implex), where:
   - **Orientation**: Ancestor at top, Descendant at top, or Ancestor on left.
   - **Optional spouses**: Show spouses of individuals on direct paths, anchored beside their partner.
   - **Interactive navigation**: Click any card (outside its link) to highlight all direct paths passing through that person; drag to pan and scroll (or use toolbar buttons) to zoom and fit.
+  - **Export & Share (SVG / PNG)**: Download the diagram as a vector SVG or high-resolution PNG, with an optional privacy toggle to anonymize individuals younger than *N* years before sharing outside the family.
 - **Path List View**
   - Lists individual direct paths ordered shortest-first via bidirectional BFS + IDA\* (with a configurable maximum path limit, default 100, max 500).
   - Supports vertical side-by-side columns (Ancestor at top / Descendant at top) or horizontal wrapping chains (Ancestor on left), with relationship labels and optional spouses.
