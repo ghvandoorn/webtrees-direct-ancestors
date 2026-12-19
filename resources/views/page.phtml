@@ -14,6 +14,7 @@ use Ghvandoorn\Webtrees\DirectAncestors\DirectAncestorsModule;
  * @var array<string, string>   $alignment_options
  * @var string                  $direction
  * @var array<string, string>   $direction_options
+ * @var Individual[]            $extra_individuals
  * @var Individual|null         $individual1
  * @var Individual|null         $individual2
  * @var int                     $max_paths
@@ -44,7 +45,35 @@ $is_list = $view_mode === DirectAncestorsModule::VIEW_LIST;
             <?= I18N::translate('Individual 1') ?>
         </label>
         <div class="col-sm-9 wt-page-options-value">
-            <?= view('components/select-individual', ['name' => 'xref', 'individual' => $individual1, 'tree' => $tree, 'required' => true]) ?>
+            <div class="wt-da-primary-indi">
+                <?= view('components/select-individual', ['name' => 'xref', 'individual' => $individual1, 'tree' => $tree, 'required' => true]) ?>
+            </div>
+
+            <div id="wt-da-extra-individuals" class="wt-da-extra-list">
+                <?php foreach ($extra_individuals as $idx => $extra_indi) : ?>
+                    <div class="wt-da-extra-row d-flex align-items-center gap-2 mt-2">
+                        <div class="flex-grow-1">
+                            <?= view('components/select-individual', ['name' => 'extra_xrefs[]', 'id' => 'extra_xref_' . $idx, 'individual' => $extra_indi, 'tree' => $tree]) ?>
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm wt-da-remove-extra" title="<?= e(I18N::translate('Remove')) ?>" aria-label="<?= e(I18N::translate('Remove')) ?>">×</button>
+                    </div>
+                <?php endforeach ?>
+            </div>
+
+            <div class="mt-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="wt-da-add-extra-btn">
+                    + <?= I18N::translate('Add another individual') ?>
+                </button>
+            </div>
+
+            <template id="wt-da-extra-template">
+                <div class="wt-da-extra-row d-flex align-items-center gap-2 mt-2">
+                    <div class="flex-grow-1">
+                        <?= view('components/select-individual', ['name' => 'extra_xrefs[]', 'id' => 'extra_xref___IDX__', 'individual' => null, 'tree' => $tree]) ?>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm wt-da-remove-extra" title="<?= e(I18N::translate('Remove')) ?>" aria-label="<?= e(I18N::translate('Remove')) ?>">×</button>
+                </div>
+            </template>
         </div>
     </div>
 
@@ -130,6 +159,20 @@ $is_list = $view_mode === DirectAncestorsModule::VIEW_LIST;
     }
 
     const swapBtn = document.getElementById('wt-da-swap-btn');
+    const extrasContainer = document.getElementById('wt-da-extra-individuals');
+    const addExtraBtn = document.getElementById('wt-da-add-extra-btn');
+    const extraTemplate = document.getElementById('wt-da-extra-template');
+    let extraCounter = extrasContainer ? extrasContainer.querySelectorAll('.wt-da-extra-row').length : 0;
+
+    function syncSwapButton() {
+        if (!swapBtn || !extrasContainer) {
+            return;
+        }
+        const hasExtras = extrasContainer.querySelectorAll('.wt-da-extra-row').length > 0;
+        swapBtn.disabled = hasExtras;
+        swapBtn.classList.toggle('d-none', hasExtras);
+    }
+
     if (swapBtn) {
         swapBtn.addEventListener('click', function () {
             const xref1 = form.querySelector('[name="xref"]');
@@ -141,6 +184,38 @@ $is_list = $view_mode === DirectAncestorsModule::VIEW_LIST;
             }
         });
     }
+
+    if (addExtraBtn && extrasContainer && extraTemplate) {
+        addExtraBtn.addEventListener('click', function () {
+            const frag = extraTemplate.content.cloneNode(true);
+            const select = frag.querySelector('select');
+            if (select) {
+                select.id = 'extra_xref_' + (++extraCounter);
+            }
+            extrasContainer.appendChild(frag);
+            if (select) {
+                if (window.webtrees && typeof window.webtrees.initializeTomSelect === 'function') {
+                    window.webtrees.initializeTomSelect(select);
+                } else if (typeof window.TomSelect === 'function' && !select.tomselect) {
+                    new window.TomSelect(select);
+                }
+            }
+            syncSwapButton();
+        });
+
+        extrasContainer.addEventListener('click', function (ev) {
+            const btn = ev.target.closest('.wt-da-remove-extra');
+            if (!btn) {
+                return;
+            }
+            const row = btn.closest('.wt-da-extra-row');
+            if (row) {
+                row.remove();
+                syncSwapButton();
+            }
+        });
+    }
+    syncSwapButton();
 
     const viewRadios = form.querySelectorAll('input[name="view"]');
     const diagramRows = form.querySelectorAll('.wt-da-opt-diagram');

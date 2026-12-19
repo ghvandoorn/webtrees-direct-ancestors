@@ -25,10 +25,18 @@ if (!$subgraph['found']) : ?>
     <?php return;
 endif;
 
+/** @var bool $is_multi */
+$is_multi = (bool) ($subgraph['is_multi'] ?? false);
 /** @var Individual $ancestor */
 $ancestor = $subgraph['ancestor'];
 /** @var Individual $descendant */
 $descendant = $subgraph['descendant'];
+/** @var string[] $descendant_xrefs */
+$descendant_xrefs = $subgraph['descendant_xrefs'] ?? [$descendant->xref()];
+/** @var array<string, array<string, mixed>> $descendant_stats */
+$descendant_stats = $subgraph['descendant_stats'] ?? [];
+/** @var array<string, int> $shared_ancestors */
+$shared_ancestors = $subgraph['shared_ancestors'] ?? [];
 /** @var array<string, Individual> $individuals */
 $individuals = $subgraph['individuals'];
 /** @var array<int, array{parent: string, child: string, fam: string}> $edges */
@@ -46,8 +54,12 @@ $max_gen     = (int) $subgraph['max_generations'];
 $direct_cor  = (float) ($subgraph['direct_cor'] ?? 0.0);
 $node_count  = count($individuals);
 
-$cor_decimals = $direct_cor >= 0.01 ? 2 : ($direct_cor >= 0.0001 ? 4 : 6);
-$cor_display  = I18N::percentage($direct_cor, $cor_decimals);
+$format_cor = static function (float $cor): string {
+    $decimals = $cor >= 0.01 ? 2 : ($cor >= 0.0001 ? 4 : 6);
+    return I18N::percentage($cor, $decimals);
+};
+
+$cor_display = $format_cor($direct_cor);
 
 $gen_label = $min_gen === $max_gen
     ? I18N::plural('%s generation', '%s generations', $min_gen, I18N::number($min_gen))
@@ -84,16 +96,27 @@ foreach ($individuals as $xref => $indi) {
     }
 }
 
-$summary_text = I18N::plural('%s direct path', '%s direct paths', $total_paths, I18N::number($total_paths))
-    . ' · ' . I18N::plural('%s individual', '%s individuals', $node_count, I18N::number($node_count))
-    . ' · ' . $gen_label
-    . ' · ' . I18N::translate('Direct CoR: %s', $cor_display);
+if ($is_multi) {
+    $summary_text = I18N::plural('%s descendant', '%s descendants', count($descendant_xrefs), I18N::number(count($descendant_xrefs)))
+        . ' · ' . I18N::plural('%s direct path', '%s direct paths', $total_paths, I18N::number($total_paths))
+        . ' · ' . I18N::plural('%s individual', '%s individuals', $node_count, I18N::number($node_count))
+        . ' · ' . $gen_label;
+} else {
+    $summary_text = I18N::plural('%s direct path', '%s direct paths', $total_paths, I18N::number($total_paths))
+        . ' · ' . I18N::plural('%s individual', '%s individuals', $node_count, I18N::number($node_count))
+        . ' · ' . $gen_label
+        . ' · ' . I18N::translate('Direct CoR: %s', $cor_display);
+}
+
+$descendant_xref_set = array_flip($descendant_xrefs);
 
 $graph_payload = [
+    'isMulti'           => $is_multi,
     'alignment'         => $alignment,
     'direction'         => $direction,
     'ancestor'          => $ancestor->xref(),
     'descendant'        => $descendant->xref(),
+    'descendantXrefs'   => $descendant_xrefs,
     'nodes'             => array_keys($individuals),
     'edges'             => $edges,
     'onPathCouples'     => $on_path_couples,
@@ -101,6 +124,7 @@ $graph_payload = [
     'spousesByParent'   => $spouses_payload,
     'nodeMeta'          => $node_meta,
     'convergenceCounts' => $convergence_counts,
+    'sharedAncestors'   => $shared_ancestors,
     'summaryText'       => $summary_text,
     'privateLabel'      => I18N::translate('Private'),
     'currentYear'       => (int) date('Y'),
@@ -110,14 +134,25 @@ $graph_payload = [
 <div class="wt-da-diagram-root" data-wt-da-root="1">
     <div class="wt-da-header d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <div class="wt-da-summary">
-            <strong>
-                <?= I18N::plural('%s direct path', '%s direct paths', $total_paths, I18N::number($total_paths)) ?>
-            </strong>
-            <span class="text-muted">
-                · <?= I18N::plural('%s individual', '%s individuals', $node_count, I18N::number($node_count)) ?>
-                · <?= $gen_label ?>
-                · <span title="<?= e(I18N::translate('Sum of 2^(-g) over all direct paths (uncorrected Coefficient of Relationship contribution)')) ?>"><?= I18N::translate('Direct CoR: %s', $cor_display) ?></span>
-            </span>
+            <?php if ($is_multi) : ?>
+                <strong>
+                    <?= I18N::plural('%s descendant', '%s descendants', count($descendant_xrefs), I18N::number(count($descendant_xrefs))) ?>
+                </strong>
+                <span class="text-muted">
+                    · <?= I18N::plural('%s direct path', '%s direct paths', $total_paths, I18N::number($total_paths)) ?>
+                    · <?= I18N::plural('%s individual', '%s individuals', $node_count, I18N::number($node_count)) ?>
+                    · <?= $gen_label ?>
+                </span>
+            <?php else : ?>
+                <strong>
+                    <?= I18N::plural('%s direct path', '%s direct paths', $total_paths, I18N::number($total_paths)) ?>
+                </strong>
+                <span class="text-muted">
+                    · <?= I18N::plural('%s individual', '%s individuals', $node_count, I18N::number($node_count)) ?>
+                    · <?= $gen_label ?>
+                    · <span title="<?= e(I18N::translate('Sum of 2^(-g) over all direct paths (uncorrected Coefficient of Relationship contribution)')) ?>"><?= I18N::translate('Direct CoR: %s', $cor_display) ?></span>
+                </span>
+            <?php endif ?>
             <span class="wt-da-highlight-status text-muted ms-2"></span>
         </div>
 
@@ -150,6 +185,28 @@ $graph_payload = [
         </div>
     </div>
 
+    <?php if ($is_multi && $descendant_stats !== []) : ?>
+        <div class="wt-da-descendant-stats d-flex flex-wrap gap-2 mb-2 small">
+            <?php foreach ($descendant_stats as $dxref => $dstat) :
+                /** @var Individual $dindi */
+                $dindi = $dstat['individual'];
+                $dname = trim(html_entity_decode(strip_tags($dindi->fullName()), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                if ($dstat['found']) : ?>
+                    <span class="wt-da-stat-chip">
+                        <strong><?= e($dname) ?>:</strong>
+                        <?= I18N::plural('%s path', '%s paths', (int) $dstat['total_paths'], I18N::number((int) $dstat['total_paths'])) ?>
+                        (<?= I18N::translate('CoR %s', $format_cor((float) $dstat['direct_cor'])) ?>)
+                    </span>
+                <?php else : ?>
+                    <span class="wt-da-stat-chip wt-da-stat-chip--unconnected">
+                        <strong><?= e($dname) ?>:</strong>
+                        <?= I18N::translate('no direct path') ?>
+                    </span>
+                <?php endif;
+            endforeach ?>
+        </div>
+    <?php endif ?>
+
     <p class="small text-muted mb-2 d-print-none">
         <?= I18N::translate('Click any box (outside its link) to highlight all direct paths through that person. Drag to pan, scroll to zoom.') ?>
     </p>
@@ -164,16 +221,25 @@ $graph_payload = [
                     $role_class       = '';
                     if ($xref === $ancestor->xref()) {
                         $role_class = ' wt-da-node--ancestor';
-                    } elseif ($xref === $descendant->xref()) {
+                    } elseif (isset($descendant_xref_set[$xref])) {
                         $role_class = ' wt-da-node--descendant';
                     }
+                    $is_shared  = isset($shared_ancestors[$xref]);
+                    $conv_count = $convergence_counts[$xref] ?? 0;
                     ?>
                     <div class="wt-da-node<?= $is_paired ? ' wt-da-node--paired' : '' ?><?= $role_class ?>"
                          data-xref="<?= e($xref) ?>"
                          data-name="<?= e(strip_tags($indi->fullName())) ?>">
                         <div class="wt-da-primary">
-                            <?php if (isset($convergence_counts[$xref])) :
-                                $conv_count = $convergence_counts[$xref]; ?>
+                            <?php if ($is_shared && $conv_count > 1) : ?>
+                                <span class="wt-da-path-badge wt-da-path-badge--shared" title="<?= e(I18N::translate('Shared ancestor of %1$s selected descendants (%2$s direct paths)', I18N::number($shared_ancestors[$xref]), I18N::number($conv_count))) ?>">
+                                    <?= I18N::translate('Shared · %s paths', I18N::number($conv_count)) ?>
+                                </span>
+                            <?php elseif ($is_shared) : ?>
+                                <span class="wt-da-path-badge wt-da-path-badge--shared" title="<?= e(I18N::translate('Shared ancestor of %s selected descendants', I18N::number($shared_ancestors[$xref]))) ?>">
+                                    <?= I18N::translate('Shared (%s)', I18N::number($shared_ancestors[$xref])) ?>
+                                </span>
+                            <?php elseif ($conv_count > 1) : ?>
                                 <span class="wt-da-path-badge" title="<?= e(I18N::plural('%s direct path passes through this individual', '%s direct paths pass through this individual', $conv_count, I18N::number($conv_count))) ?>">
                                     <?= I18N::plural('%s path', '%s paths', $conv_count, I18N::number($conv_count)) ?>
                                 </span>

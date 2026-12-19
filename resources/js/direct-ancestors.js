@@ -306,11 +306,17 @@
             const totalW = state.graphWidth + margin * 2;
             const totalH = state.graphHeight + headerH + margin * 2;
 
-            const descMeta = metaMap[payload.descendant];
+            const descXrefs = Array.isArray(payload.descendantXrefs) && payload.descendantXrefs.length > 0
+                ? payload.descendantXrefs
+                : [payload.descendant];
+            const descXrefSet = new Set(descXrefs);
             const ancMeta = metaMap[payload.ancestor];
-            const descName = (anonymize && shouldAnonymize(descMeta, thresholdYears)) ? privateLabel : (descMeta ? descMeta.name : payload.descendant);
             const ancName = (anonymize && shouldAnonymize(ancMeta, thresholdYears)) ? privateLabel : (ancMeta ? ancMeta.name : payload.ancestor);
-            const titleText = 'Direct ancestor paths: ' + descName + ' → ' + ancName;
+            const descNames = descXrefs.map(function (dx) {
+                const dm = metaMap[dx];
+                return (anonymize && shouldAnonymize(dm, thresholdYears)) ? privateLabel : (dm ? dm.name : dx);
+            });
+            const titleText = 'Direct ancestor paths: ' + descNames.join(', ') + ' → ' + ancName;
             const subtitleText = (payload.summaryText || '') + (anonymize ? (' · Anonymized (< ' + thresholdYears + ' yrs)') : '');
 
             const parts = [];
@@ -397,13 +403,25 @@
                 }
 
                 const convCounts = payload.convergenceCounts || {};
-                const convCount = !isSpouse ? convCounts[xref] : 0;
-                if (convCount && convCount > 1) {
-                    const badgeText = convCount + ' paths';
-                    const badgeW = Math.max(48, badgeText.length * 6.5 + 14);
+                const sharedMap = payload.sharedAncestors || {};
+                const convCount = !isSpouse ? (convCounts[xref] || 0) : 0;
+                const sharedCount = !isSpouse ? (sharedMap[xref] || 0) : 0;
+                let badgeText = '';
+                let badgeFill = '#0d6efd';
+                if (sharedCount >= 2 && convCount > 1) {
+                    badgeText = 'Shared · ' + convCount + ' paths';
+                    badgeFill = '#6f42c1';
+                } else if (sharedCount >= 2) {
+                    badgeText = 'Shared (' + sharedCount + ')';
+                    badgeFill = '#6f42c1';
+                } else if (convCount > 1) {
+                    badgeText = convCount + ' paths';
+                }
+                if (badgeText !== '') {
+                    const badgeW = Math.max(48, badgeText.length * 6.4 + 14);
                     const badgeX = x + w - badgeW - 6;
                     const badgeY = y - 10;
-                    parts.push('<rect x="' + badgeX + '" y="' + badgeY + '" width="' + badgeW + '" height="18" rx="9" fill="#0d6efd" stroke="#ffffff" stroke-width="1.5"/>');
+                    parts.push('<rect x="' + badgeX + '" y="' + badgeY + '" width="' + badgeW + '" height="18" rx="9" fill="' + badgeFill + '" stroke="#ffffff" stroke-width="1.5"/>');
                     parts.push('<text x="' + (badgeX + badgeW / 2) + '" y="' + (badgeY + 12.5) + '" text-anchor="middle" font-size="10.5" font-weight="600" fill="#ffffff">' + escapeXml(badgeText) + '</text>');
                 }
 
@@ -417,7 +435,7 @@
                 const h = Math.round(child.height || 88);
                 const spouses = spousesByParent[child.id] || [];
                 const primaryW = state.primaryWidths.get(child.id) || Math.round(child.width || 272);
-                const isEndpoint = child.id === payload.ancestor || child.id === payload.descendant;
+                const isEndpoint = child.id === payload.ancestor || descXrefSet.has(child.id);
 
                 renderCard(child.id, x, y, primaryW, h, metaMap[child.id], isEndpoint, false);
 
@@ -830,6 +848,11 @@
             if (showGenLabels) {
                 const genByNode = new Map();
                 const visiting = new Set();
+                const descGenSet = new Set(
+                    Array.isArray(payload.descendantXrefs) && payload.descendantXrefs.length > 0
+                        ? payload.descendantXrefs
+                        : [payload.descendant]
+                );
 
                 function getGen(xref) {
                     if (genByNode.has(xref)) {
@@ -850,7 +873,7 @@
                             }
                         }
                     } else {
-                        if (xref === payload.descendant) {
+                        if (descGenSet.has(xref)) {
                             g = 0;
                         } else {
                             const cs = childrenOf.get(xref) || [];

@@ -25,10 +25,17 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 use function array_key_exists;
+use function count;
+use function explode;
+use function implode;
+use function is_array;
+use function is_string;
 use function max;
 use function min;
+use function preg_match;
 use function redirect;
 use function route;
+use function trim;
 use function view;
 
 class DirectAncestorsModule extends AbstractModule implements
@@ -161,11 +168,14 @@ class DirectAncestorsModule extends AbstractModule implements
         Auth::checkComponentAccess($this, ModuleChartInterface::class, $tree, $user);
 
         if ($request->getMethod() === RequestMethodInterface::METHOD_POST) {
+            $parsed         = (array) ($request->getParsedBody() ?? []);
             $post_xref      = Validator::parsedBody($request)->isXref()->string('xref', $xref);
             $post_xref2     = Validator::parsedBody($request)->string('xref2', '');
+            $post_extras    = $this->parseExtraXrefs($parsed['extra_xrefs'] ?? [], $post_xref, $post_xref2);
             $post_view      = $this->normalizeView(Validator::parsedBody($request)->string('view', self::VIEW_DIAGRAM));
             $post_direction = $this->normalizeDirection(Validator::parsedBody($request)->string('direction', self::DIR_DOWN));
-            $post_alignment = $this->normalizeAlignment(Validator::parsedBody($request)->string('alignment', self::ALIGN_DESCENDANT));
+            $default_align  = $post_extras !== [] ? self::ALIGN_ANCESTOR : self::ALIGN_DESCENDANT;
+            $post_alignment = $this->normalizeAlignment(Validator::parsedBody($request)->string('alignment', $default_align));
             $post_spouses   = Validator::parsedBody($request)->boolean('spouses', false);
             $post_max_paths = $this->normalizeMaxPaths(Validator::parsedBody($request)->integer('max_paths', self::DEFAULT_MAX_PATHS));
 
@@ -182,17 +192,23 @@ class DirectAncestorsModule extends AbstractModule implements
             if ($post_xref2 !== '') {
                 $params['xref2'] = $post_xref2;
             }
+            if ($post_extras !== []) {
+                $params['extra_xrefs'] = implode(',', $post_extras);
+            }
 
             return redirect(route(self::class, $params));
         }
 
-        $xref2     = Validator::queryParams($request)->string('xref2', '');
-        $view_mode = $this->normalizeView(Validator::queryParams($request)->string('view', self::VIEW_DIAGRAM));
-        $direction = $this->normalizeDirection(Validator::queryParams($request)->string('direction', self::DIR_DOWN));
-        $alignment = $this->normalizeAlignment(Validator::queryParams($request)->string('alignment', self::ALIGN_DESCENDANT));
-        $spouses   = Validator::queryParams($request)->boolean('spouses', false);
-        $max_paths = $this->normalizeMaxPaths(Validator::queryParams($request)->integer('max_paths', self::DEFAULT_MAX_PATHS));
-        $ajax      = Validator::queryParams($request)->boolean('ajax', false);
+        $query       = $request->getQueryParams();
+        $xref2       = Validator::queryParams($request)->string('xref2', '');
+        $extra_xrefs = $this->parseExtraXrefs($query['extra_xrefs'] ?? '', $xref, $xref2);
+        $view_mode   = $this->normalizeView(Validator::queryParams($request)->string('view', self::VIEW_DIAGRAM));
+        $direction   = $this->normalizeDirection(Validator::queryParams($request)->string('direction', self::DIR_DOWN));
+        $default_al  = $extra_xrefs !== [] ? self::ALIGN_ANCESTOR : self::ALIGN_DESCENDANT;
+        $alignment   = $this->normalizeAlignment(Validator::queryParams($request)->string('alignment', $default_al));
+        $spouses     = Validator::queryParams($request)->boolean('spouses', false);
+        $max_paths   = $this->normalizeMaxPaths(Validator::queryParams($request)->integer('max_paths', self::DEFAULT_MAX_PATHS));
+        $ajax        = Validator::queryParams($request)->boolean('ajax', false);
 
         $individual1 = Registry::individualFactory()->make($xref, $tree);
         $individual2 = $xref2 !== '' ? Registry::individualFactory()->make($xref2, $tree) : null;
@@ -205,12 +221,26 @@ class DirectAncestorsModule extends AbstractModule implements
             $individual2 = Auth::checkIndividualAccess($individual2, false, true);
         }
 
+        /** @var Individual[] $extra_individuals */
+        $extra_individuals = [];
+        foreach ($extra_xrefs as $exref) {
+            $extra = Registry::individualFactory()->make($exref, $tree);
+            if ($extra instanceof Individual) {
+                $extra = Auth::checkIndividualAccess($extra, false, true);
+                if ($extra instanceof Individual) {
+                    $extra_individuals[] = $extra;
+                }
+            }
+        }
+
         if ($individual1 instanceof Individual && $individual2 instanceof Individual) {
+            $all_descendants = [$individual1, ...$extra_individuals];
+
             if ($ajax) {
                 $this->layout = 'layouts/ajax';
 
                 if ($view_mode === self::VIEW_LIST) {
-                    $result = $this->direct_ancestor_service->findDirectPaths($individual1, $individual2, $max_paths);
+                    $result = $this->direct_ancestor_service->findMultiDirectPaths($all_descendants, $individual2, $max_paths);
 
                     return $this->viewResponse($this->name() . '::paths', [
                         'direction'            => $direction,
@@ -224,7 +254,7 @@ class DirectAncestorsModule extends AbstractModule implements
                     ]);
                 }
 
-                $subgraph = $this->direct_ancestor_service->buildDirectSubgraph($individual1, $individual2, $spouses);
+                $subgraph = $this->direct_ancestor_service->buildMultiDirectSubgraph($all_descendants, $individual2, $spouses);
 
                 return $this->viewResponse($this->name() . '::diagram', [
                     'alignment'   => $alignment,
@@ -238,13 +268,20 @@ class DirectAncestorsModule extends AbstractModule implements
                 ]);
             }
 
-            $title = I18N::translate(
-                'Direct ancestor paths between %1$s and %2$s',
-                $individual1->fullName(),
-                $individual2->fullName()
-            );
+            if ($extra_individuals !== []) {
+                $title = I18N::translate(
+                    'Direct ancestor paths to %s',
+                    $individual2->fullName()
+                );
+            } else {
+                $title = I18N::translate(
+                    'Direct ancestor paths between %1$s and %2$s',
+                    $individual1->fullName(),
+                    $individual2->fullName()
+                );
+            }
 
-            $ajax_url = $this->chartUrl($individual1, [
+            $ajax_params = [
                 'ajax'      => '1',
                 'alignment' => $alignment,
                 'direction' => $direction,
@@ -252,7 +289,12 @@ class DirectAncestorsModule extends AbstractModule implements
                 'spouses'   => $spouses ? '1' : '0',
                 'view'      => $view_mode,
                 'xref2'     => $individual2->xref(),
-            ]);
+            ];
+            if ($extra_xrefs !== []) {
+                $ajax_params['extra_xrefs'] = implode(',', $extra_xrefs);
+            }
+
+            $ajax_url = $this->chartUrl($individual1, $ajax_params);
         } else {
             $title    = $this->title();
             $ajax_url = '';
@@ -264,6 +306,7 @@ class DirectAncestorsModule extends AbstractModule implements
             'alignment_options' => $this->alignmentOptions(),
             'direction'         => $direction,
             'direction_options' => $this->directionOptions(),
+            'extra_individuals' => $extra_individuals,
             'individual1'       => $individual1,
             'individual2'       => $individual2,
             'max_paths'         => $max_paths,
@@ -329,5 +372,50 @@ class DirectAncestorsModule extends AbstractModule implements
     private function normalizeMaxPaths(int $max_paths): int
     {
         return max(1, min(self::MAX_ALLOWED_PATHS, $max_paths));
+    }
+
+    /**
+     * Validate and deduplicate optional extra descendant XREFs (from POST array or GET CSV).
+     *
+     * @param mixed  $raw
+     * @param string $primary_xref
+     * @param string $ancestor_xref
+     *
+     * @return string[]
+     */
+    private function parseExtraXrefs(mixed $raw, string $primary_xref, string $ancestor_xref): array
+    {
+        $items = [];
+        if (is_array($raw)) {
+            $items = $raw;
+        } elseif (is_string($raw) && $raw !== '') {
+            $items = explode(',', $raw);
+        }
+
+        $result = [];
+        $seen   = [$primary_xref => true];
+        if ($ancestor_xref !== '') {
+            $seen[$ancestor_xref] = true;
+        }
+
+        foreach ($items as $item) {
+            if (!is_string($item)) {
+                continue;
+            }
+            $xref = trim($item);
+            if ($xref === '' || isset($seen[$xref])) {
+                continue;
+            }
+            if (preg_match('/^[A-Za-z0-9_-]{1,20}$/', $xref) !== 1) {
+                continue;
+            }
+            $seen[$xref] = true;
+            $result[]    = $xref;
+            if (count($result) >= 20) {
+                break;
+            }
+        }
+
+        return $result;
     }
 }

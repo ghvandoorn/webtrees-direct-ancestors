@@ -23,148 +23,178 @@ use Ghvandoorn\Webtrees\DirectAncestors\DirectAncestorsModule;
 
 if (!$result['found']) : ?>
     <p class="alert alert-info">
-        <?= I18N::translate('No direct ancestor/descendant relationship between the two individuals could be found.') ?>
+        <?= I18N::translate('No direct ancestor/descendant relationship between the selected individuals could be found.') ?>
     </p>
     <?php return;
 endif;
 
-/** @var string[][] $paths */
-$paths      = $result['paths'];
-$truncated  = (bool) $result['truncated'];
+$is_multi = (bool) ($result['is_multi'] ?? false);
 /** @var Individual $ancestor */
-$ancestor   = $result['ancestor'];
-/** @var Individual $descendant */
-$descendant = $result['descendant'];
+$ancestor = $result['ancestor'];
 
 // UP = Descendant first (walking upward to ancestor); DOWN/RIGHT = Ancestor first (walking downward to descendant).
 $ancestor_first = $direction !== DirectAncestorsModule::DIR_UP;
 $is_vertical    = $direction === DirectAncestorsModule::DIR_DOWN || $direction === DirectAncestorsModule::DIR_UP;
 
-$direct_cor = 0.0;
-foreach ($paths as $p) {
-    $direct_cor += 0.5 ** intdiv(count($p) - 1, 2);
-}
-$cor_decimals = $direct_cor >= 0.01 ? 2 : ($direct_cor >= 0.0001 ? 4 : 6);
-$cor_display  = I18N::percentage($direct_cor, $cor_decimals);
+$groups = $is_multi
+    ? $result['groups']
+    : [[
+        'descendant' => $result['descendant'],
+        'found'      => $result['found'],
+        'paths'      => $result['paths'],
+        'truncated'  => $result['truncated'],
+    ]];
+
+$format_cor = static function (float $cor): string {
+    $decimals = $cor >= 0.01 ? 2 : ($cor >= 0.0001 ? 4 : 6);
+    return I18N::percentage($cor, $decimals);
+};
 ?>
 
 <div class="wt-da-paths-root">
-    <p class="mb-3">
-        <strong>
-            <?= I18N::plural('%s direct path found', '%s direct paths found', count($paths), I18N::number(count($paths))) ?>
-        </strong>
-        <span class="text-muted">
-            · <span title="<?= e(I18N::translate('Sum of 2^(-g) over all shown direct paths (uncorrected Coefficient of Relationship contribution)')) ?>"><?= I18N::translate('Direct CoR: %s', $cor_display) ?></span>
-        </span>
-        <?php if ($truncated) : ?>
-            <span class="text-muted">
-                (<?= I18N::translate('Showing the %s shortest direct paths.', I18N::number($max_paths)) ?>)
-            </span>
-        <?php endif ?>
-    </p>
+    <?php foreach ($groups as $group) :
+        /** @var Individual $group_desc */
+        $group_desc = $group['descendant'];
+        /** @var string[][] $paths */
+        $paths      = $group['paths'];
+        $truncated  = (bool) $group['truncated'];
 
-    <div class="<?= $is_vertical ? 'wt-da-paths-grid--vertical' : 'wt-da-paths-grid--horizontal' ?>">
-    <?php foreach ($paths as $index => $raw_path) :
-        // Orient path according to selected direction.
-        $starts_with_ancestor = $raw_path[0] === $ancestor->xref();
-        $path                 = ($ancestor_first !== $starts_with_ancestor) ? array_reverse($raw_path) : $raw_path;
-        $generations          = intdiv(count($path) - 1, 2);
-
-        $nodes = [];
-        foreach ($path as $step_idx => $xref) {
-            $record = $step_idx % 2 === 0
-                ? Registry::individualFactory()->make($xref, $tree)
-                : Registry::familyFactory()->make($xref, $tree);
-            if ($record !== null) {
-                $nodes[] = $record;
-            }
+        $direct_cor = 0.0;
+        foreach ($paths as $p) {
+            $direct_cor += 0.5 ** intdiv(count($p) - 1, 2);
         }
-
-        $rel_name = count($nodes) === count($path)
-            ? $relationship_service->nameFromPath($nodes, I18N::language())
-            : '';
+        $cor_display = $format_cor($direct_cor);
         ?>
-        <section class="wt-da-path-item mb-4">
-            <h3 class="h6 mb-2">
-                <?= I18N::translate('Path %1$s', I18N::number($index + 1)) ?>
-                · <?= I18N::plural('%s generation', '%s generations', $generations, I18N::number($generations)) ?>
-                <?php if ($rel_name !== '') : ?>
-                    · <span class="text-muted"><?= e($rel_name) ?></span>
+        <div class="<?= $is_multi ? 'wt-da-path-group mb-4' : '' ?>">
+            <?php if ($is_multi) : ?>
+                <h3 class="h5 mb-2">
+                    <?= $group_desc->fullName() ?> → <?= $ancestor->fullName() ?>
+                </h3>
+            <?php endif ?>
+
+            <?php if (!$group['found']) : ?>
+                <p class="text-muted mb-3">
+                    <?= I18N::translate('No direct ancestor/descendant relationship found for this individual.') ?>
+                </p>
+                <?php continue;
+            endif; ?>
+
+            <p class="mb-3">
+                <strong>
+                    <?= I18N::plural('%s direct path found', '%s direct paths found', count($paths), I18N::number(count($paths))) ?>
+                </strong>
+                <span class="text-muted">
+                    · <span title="<?= e(I18N::translate('Sum of 2^(-g) over all shown direct paths (uncorrected Coefficient of Relationship contribution)')) ?>"><?= I18N::translate('Direct CoR: %s', $cor_display) ?></span>
+                </span>
+                <?php if ($truncated) : ?>
+                    <span class="text-muted">
+                        (<?= I18N::translate('Showing the %s shortest direct paths.', I18N::number($max_paths)) ?>)
+                    </span>
                 <?php endif ?>
-            </h3>
+            </p>
 
-            <div class="wt-da-path-chain <?= $is_vertical ? 'wt-da-path-chain--vertical' : 'wt-da-path-chain--horizontal' ?>">
-                <?php foreach ($path as $step_idx => $xref) :
-                    if ($step_idx % 2 === 1) :
-                        $next_indi = $nodes[$step_idx + 1] ?? null;
-                        $step_label = '';
-                        if ($next_indi instanceof Individual) {
-                            $sex = $next_indi->sex();
-                            if ($ancestor_first) {
-                                $step_label = match ($sex) {
-                                    'M'     => I18N::translate('son'),
-                                    'F'     => I18N::translate('daughter'),
-                                    default => I18N::translate('child'),
-                                };
-                            } else {
-                                $step_label = match ($sex) {
-                                    'M'     => I18N::translate('father'),
-                                    'F'     => I18N::translate('mother'),
-                                    default => I18N::translate('parent'),
-                                };
-                            }
-                        }
-                        ?>
-                        <span class="wt-da-step-arrow <?= $is_vertical ? 'wt-da-step-arrow--vertical' : '' ?> text-muted">
-                            <?php if ($is_vertical) : ?>
-                                <span aria-hidden="true">↓</span>
-                                <?php if ($step_label !== '') : ?>
-                                    <span class="wt-da-step-label"><?= e($step_label) ?></span>
-                                <?php endif ?>
-                            <?php else : ?>
-                                <?php if ($step_label !== '') : ?>
-                                    <span class="wt-da-step-label"><?= e($step_label) ?></span>
-                                <?php endif ?>
-                                <span aria-hidden="true">→</span>
-                            <?php endif ?>
-                        </span>
-                    <?php else :
-                        $indi = $nodes[$step_idx] ?? null;
-                        if (!$indi instanceof Individual) {
-                            continue;
-                        }
+            <div class="<?= $is_vertical ? 'wt-da-paths-grid--vertical' : 'wt-da-paths-grid--horizontal' ?>">
+                <?php foreach ($paths as $index => $raw_path) :
+                    $starts_with_ancestor = $raw_path[0] === $ancestor->xref();
+                    $path                 = ($ancestor_first !== $starts_with_ancestor) ? array_reverse($raw_path) : $raw_path;
+                    $generations          = intdiv(count($path) - 1, 2);
 
-                        // Optionally find the other parent in the family where this individual is the parent.
-                        $other_spouse = null;
-                        if ($spouses) {
-                            $parent_fam_idx = $ancestor_first ? $step_idx + 1 : $step_idx - 1;
-                            $parent_fam     = $nodes[$parent_fam_idx] ?? null;
-                            if ($parent_fam instanceof Family && $parent_fam->canShow()) {
-                                $husband = $parent_fam->husband();
-                                $wife    = $parent_fam->wife();
-                                if ($husband instanceof Individual && $husband->xref() === $indi->xref() && $wife instanceof Individual && $wife->canShow()) {
-                                    $other_spouse = $wife;
-                                } elseif ($wife instanceof Individual && $wife->xref() === $indi->xref() && $husband instanceof Individual && $husband->canShow()) {
-                                    $other_spouse = $husband;
-                                }
-                            }
+                    $nodes = [];
+                    foreach ($path as $step_idx => $xref) {
+                        $record = $step_idx % 2 === 0
+                            ? Registry::individualFactory()->make($xref, $tree)
+                            : Registry::familyFactory()->make($xref, $tree);
+                        if ($record !== null) {
+                            $nodes[] = $record;
                         }
-                        ?>
-                        <div class="wt-da-path-unit">
-                            <div class="wt-da-path-box">
-                                <?= view('chart-box', ['individual' => $indi]) ?>
-                            </div>
-                            <?php if ($other_spouse instanceof Individual) : ?>
-                                <div class="wt-da-spouse-connector" aria-hidden="true"></div>
-                                <div class="wt-da-spouse-box wt-da-path-box" title="<?= e(I18N::translate('Spouse')) ?>">
-                                    <?= view('chart-box', ['individual' => $other_spouse]) ?>
-                                </div>
+                    }
+
+                    $rel_name = count($nodes) === count($path)
+                        ? $relationship_service->nameFromPath($nodes, I18N::language())
+                        : '';
+                    ?>
+                    <section class="wt-da-path-item mb-4">
+                        <h4 class="h6 mb-2">
+                            <?= I18N::translate('Path %1$s', I18N::number($index + 1)) ?>
+                            · <?= I18N::plural('%s generation', '%s generations', $generations, I18N::number($generations)) ?>
+                            <?php if ($rel_name !== '') : ?>
+                                · <span class="text-muted"><?= e($rel_name) ?></span>
                             <?php endif ?>
+                        </h4>
+
+                        <div class="wt-da-path-chain <?= $is_vertical ? 'wt-da-path-chain--vertical' : 'wt-da-path-chain--horizontal' ?>">
+                            <?php foreach ($path as $step_idx => $xref) :
+                                if ($step_idx % 2 === 1) :
+                                    $next_indi  = $nodes[$step_idx + 1] ?? null;
+                                    $step_label = '';
+                                    if ($next_indi instanceof Individual) {
+                                        $sex = $next_indi->sex();
+                                        if ($ancestor_first) {
+                                            $step_label = match ($sex) {
+                                                'M'     => I18N::translate('son'),
+                                                'F'     => I18N::translate('daughter'),
+                                                default => I18N::translate('child'),
+                                            };
+                                        } else {
+                                            $step_label = match ($sex) {
+                                                'M'     => I18N::translate('father'),
+                                                'F'     => I18N::translate('mother'),
+                                                default => I18N::translate('parent'),
+                                            };
+                                        }
+                                    }
+                                    ?>
+                                    <span class="wt-da-step-arrow <?= $is_vertical ? 'wt-da-step-arrow--vertical' : '' ?> text-muted">
+                                        <?php if ($is_vertical) : ?>
+                                            <span aria-hidden="true">↓</span>
+                                            <?php if ($step_label !== '') : ?>
+                                                <span class="wt-da-step-label"><?= e($step_label) ?></span>
+                                            <?php endif ?>
+                                        <?php else : ?>
+                                            <?php if ($step_label !== '') : ?>
+                                                <span class="wt-da-step-label"><?= e($step_label) ?></span>
+                                            <?php endif ?>
+                                            <span aria-hidden="true">→</span>
+                                        <?php endif ?>
+                                    </span>
+                                <?php else :
+                                    $indi = $nodes[$step_idx] ?? null;
+                                    if (!$indi instanceof Individual) {
+                                        continue;
+                                    }
+
+                                    $other_spouse = null;
+                                    if ($spouses) {
+                                        $parent_fam_idx = $ancestor_first ? $step_idx + 1 : $step_idx - 1;
+                                        $parent_fam     = $nodes[$parent_fam_idx] ?? null;
+                                        if ($parent_fam instanceof Family && $parent_fam->canShow()) {
+                                            $husband = $parent_fam->husband();
+                                            $wife    = $parent_fam->wife();
+                                            if ($husband instanceof Individual && $husband->xref() === $indi->xref() && $wife instanceof Individual && $wife->canShow()) {
+                                                $other_spouse = $wife;
+                                            } elseif ($wife instanceof Individual && $wife->xref() === $indi->xref() && $husband instanceof Individual && $husband->canShow()) {
+                                                $other_spouse = $husband;
+                                            }
+                                        }
+                                    }
+                                    ?>
+                                    <div class="wt-da-path-unit">
+                                        <div class="wt-da-path-box">
+                                            <?= view('chart-box', ['individual' => $indi]) ?>
+                                        </div>
+                                        <?php if ($other_spouse instanceof Individual) : ?>
+                                            <div class="wt-da-spouse-connector" aria-hidden="true"></div>
+                                            <div class="wt-da-spouse-box wt-da-path-box" title="<?= e(I18N::translate('Spouse')) ?>">
+                                                <?= view('chart-box', ['individual' => $other_spouse]) ?>
+                                            </div>
+                                        <?php endif ?>
+                                    </div>
+                                <?php endif;
+                            endforeach ?>
                         </div>
-                    <?php endif;
-                endforeach ?>
+                    </section>
+                <?php endforeach ?>
             </div>
-        </section>
+        </div>
     <?php endforeach ?>
-    </div>
 </div>
