@@ -2,18 +2,22 @@
 
 declare(strict_types=1);
 
+use Fisharebest\Webtrees\Family;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Individual;
 use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Services\RelationshipService;
 use Fisharebest\Webtrees\Tree;
+use Ghvandoorn\Webtrees\DirectAncestors\DirectAncestorsModule;
 
 /**
+ * @var string               $direction
  * @var Individual           $individual1
  * @var Individual           $individual2
  * @var int                  $max_paths
  * @var RelationshipService  $relationship_service
  * @var array<string, mixed> $result
+ * @var bool                 $spouses
  * @var Tree                 $tree
  */
 
@@ -25,8 +29,15 @@ if (!$result['found']) : ?>
 endif;
 
 /** @var string[][] $paths */
-$paths     = $result['paths'];
-$truncated = (bool) $result['truncated'];
+$paths      = $result['paths'];
+$truncated  = (bool) $result['truncated'];
+/** @var Individual $ancestor */
+$ancestor   = $result['ancestor'];
+/** @var Individual $descendant */
+$descendant = $result['descendant'];
+
+// UP = Descendant first (walking upward to ancestor); DOWN/RIGHT = Ancestor first (walking downward to descendant).
+$ancestor_first = $direction !== DirectAncestorsModule::DIR_UP;
 ?>
 
 <div class="wt-da-paths-root">
@@ -41,9 +52,13 @@ $truncated = (bool) $result['truncated'];
         <?php endif ?>
     </p>
 
-    <?php foreach ($paths as $index => $path) :
-        $generations = intdiv(count($path) - 1, 2);
-        $nodes       = [];
+    <?php foreach ($paths as $index => $raw_path) :
+        // Orient path according to selected direction.
+        $starts_with_ancestor = $raw_path[0] === $ancestor->xref();
+        $path                 = ($ancestor_first !== $starts_with_ancestor) ? array_reverse($raw_path) : $raw_path;
+        $generations          = intdiv(count($path) - 1, 2);
+
+        $nodes = [];
         foreach ($path as $step_idx => $xref) {
             $record = $step_idx % 2 === 0
                 ? Registry::individualFactory()->make($xref, $tree)
@@ -52,6 +67,7 @@ $truncated = (bool) $result['truncated'];
                 $nodes[] = $record;
             }
         }
+
         $rel_name = count($nodes) === count($path)
             ? $relationship_service->nameFromPath($nodes, I18N::language())
             : '';
@@ -67,16 +83,66 @@ $truncated = (bool) $result['truncated'];
 
             <div class="wt-da-path-chain d-flex flex-wrap align-items-center gap-2">
                 <?php foreach ($path as $step_idx => $xref) :
-                    if ($step_idx % 2 === 1) : ?>
-                        <span class="wt-da-step-arrow text-muted" aria-hidden="true">→</span>
+                    if ($step_idx % 2 === 1) :
+                        $next_indi = $nodes[$step_idx + 1] ?? null;
+                        $step_label = '';
+                        if ($next_indi instanceof Individual) {
+                            $sex = $next_indi->sex();
+                            if ($ancestor_first) {
+                                $step_label = match ($sex) {
+                                    'M'     => I18N::translate('son'),
+                                    'F'     => I18N::translate('daughter'),
+                                    default => I18N::translate('child'),
+                                };
+                            } else {
+                                $step_label = match ($sex) {
+                                    'M'     => I18N::translate('father'),
+                                    'F'     => I18N::translate('mother'),
+                                    default => I18N::translate('parent'),
+                                };
+                            }
+                        }
+                        ?>
+                        <span class="wt-da-step-arrow text-muted">
+                            <?php if ($step_label !== '') : ?>
+                                <span class="wt-da-step-label"><?= e($step_label) ?></span>
+                            <?php endif ?>
+                            <span aria-hidden="true">→</span>
+                        </span>
                     <?php else :
-                        $indi = Registry::individualFactory()->make($xref, $tree);
-                        if ($indi instanceof Individual) : ?>
+                        $indi = $nodes[$step_idx] ?? null;
+                        if (!$indi instanceof Individual) {
+                            continue;
+                        }
+
+                        // Optionally find the other parent in the family where this individual is the parent.
+                        $other_spouse = null;
+                        if ($spouses) {
+                            $parent_fam_idx = $ancestor_first ? $step_idx + 1 : $step_idx - 1;
+                            $parent_fam     = $nodes[$parent_fam_idx] ?? null;
+                            if ($parent_fam instanceof Family && $parent_fam->canShow()) {
+                                $husband = $parent_fam->husband();
+                                $wife    = $parent_fam->wife();
+                                if ($husband instanceof Individual && $husband->xref() === $indi->xref() && $wife instanceof Individual && $wife->canShow()) {
+                                    $other_spouse = $wife;
+                                } elseif ($wife instanceof Individual && $wife->xref() === $indi->xref() && $husband instanceof Individual && $husband->canShow()) {
+                                    $other_spouse = $husband;
+                                }
+                            }
+                        }
+                        ?>
+                        <div class="wt-da-path-unit">
                             <div class="wt-da-path-box">
                                 <?= view('chart-box', ['individual' => $indi]) ?>
                             </div>
-                        <?php endif;
-                    endif;
+                            <?php if ($other_spouse instanceof Individual) : ?>
+                                <div class="wt-da-spouse-connector" aria-hidden="true"></div>
+                                <div class="wt-da-spouse-box wt-da-path-box" title="<?= e(I18N::translate('Spouse')) ?>">
+                                    <?= view('chart-box', ['individual' => $other_spouse]) ?>
+                                </div>
+                            <?php endif ?>
+                        </div>
+                    <?php endif;
                 endforeach ?>
             </div>
         </section>

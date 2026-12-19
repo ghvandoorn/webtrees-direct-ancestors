@@ -206,11 +206,13 @@ class DirectAncestorsModule extends AbstractModule implements
                     $result = $this->direct_ancestor_service->findDirectPaths($individual1, $individual2, $max_paths);
 
                     return $this->viewResponse($this->name() . '::paths', [
+                        'direction'            => $direction,
                         'individual1'          => $individual1,
                         'individual2'          => $individual2,
                         'max_paths'            => $max_paths,
                         'relationship_service' => $this->relationship_service,
                         'result'               => $result,
+                        'spouses'              => $spouses,
                         'tree'                 => $tree,
                     ]);
                 }

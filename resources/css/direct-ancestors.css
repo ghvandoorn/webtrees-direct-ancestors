@@ -144,9 +144,24 @@
     border-bottom: none;
 }
 
+.wt-da-path-unit {
+    display: inline-flex;
+    align-items: center;
+}
+
 .wt-da-step-arrow {
-    font-size: 1.1rem;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
+    font-size: 1rem;
     font-weight: 600;
+    padding: 0 0.15rem;
+}
+
+.wt-da-step-label {
+    font-size: 0.72rem;
+    font-weight: 400;
 }
 
 @media print {
