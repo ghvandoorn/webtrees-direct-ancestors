@@ -43,7 +43,18 @@ $truncated = (bool) $result['truncated'];
 
     <?php foreach ($paths as $index => $path) :
         $generations = intdiv(count($path) - 1, 2);
-        $rel_name    = $relationship_service->nameFromPath($path, $tree);
+        $nodes       = [];
+        foreach ($path as $step_idx => $xref) {
+            $record = $step_idx % 2 === 0
+                ? Registry::individualFactory()->make($xref, $tree)
+                : Registry::familyFactory()->make($xref, $tree);
+            if ($record !== null) {
+                $nodes[] = $record;
+            }
+        }
+        $rel_name = count($nodes) === count($path)
+            ? $relationship_service->nameFromPath($nodes, I18N::language())
+            : '';
         ?>
         <section class="wt-da-path-item mb-4">
             <h3 class="h6 mb-2">
