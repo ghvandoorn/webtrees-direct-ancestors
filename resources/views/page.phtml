@@ -1,0 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Individual;
+use Fisharebest\Webtrees\Tree;
+use Fisharebest\Webtrees\View;
+use Ghvandoorn\Webtrees\DirectAncestors\DirectAncestorsModule;
+
+/**
+ * @var string                  $ajax_url
+ * @var string                  $direction
+ * @var array<string, string>   $direction_options
+ * @var Individual|null         $individual1
+ * @var Individual|null         $individual2
+ * @var int                     $max_paths
+ * @var DirectAncestorsModule   $module
+ * @var bool                    $spouses
+ * @var string                  $title
+ * @var Tree                    $tree
+ * @var string                  $view_mode
+ * @var array<string, string>   $view_options
+ */
+
+$is_list = $view_mode === DirectAncestorsModule::VIEW_LIST;
+?>
+
+<?php View::push('styles') ?>
+<link rel="stylesheet" href="<?= e($module->assetUrl('css/direct-ancestors.css')) ?>">
+<?php View::endpush() ?>
+
+<h2 class="wt-page-title">
+    <?= $title ?>
+</h2>
+
+<form method="post" class="wt-page-options wt-page-options-direct-ancestors d-print-none">
+    <?= csrf_field() ?>
+
+    <div class="row">
+        <label class="col-sm-3 col-form-label wt-page-options-label" for="xref">
+            <?= I18N::translate('Individual 1') ?>
+        </label>
+        <div class="col-sm-9 wt-page-options-value">
+            <?= view('components/select-individual', ['name' => 'xref', 'individual' => $individual1, 'tree' => $tree, 'required' => true]) ?>
+        </div>
+    </div>
+
+    <div class="row">
+        <label class="col-sm-3 col-form-label wt-page-options-label" for="xref2">
+            <?= I18N::translate('Individual 2') ?>
+        </label>
+        <div class="col-sm-9 wt-page-options-value">
+            <?= view('components/select-individual', ['name' => 'xref2', 'individual' => $individual2, 'tree' => $tree, 'required' => true]) ?>
+        </div>
+    </div>
+
+    <div class="row">
+        <label class="col-sm-3 col-form-label wt-page-options-label" for="view">
+            <?= I18N::translate('Display') ?>
+        </label>
+        <div class="col-sm-9 wt-page-options-value">
+            <?= view('components/radios-inline', ['name' => 'view', 'options' => $view_options, 'selected' => $view_mode]) ?>
+        </div>
+    </div>
+
+    <div class="row wt-da-opt-diagram<?= $is_list ? ' d-none' : '' ?>">
+        <label class="col-sm-3 col-form-label wt-page-options-label" for="direction">
+            <?= I18N::translate('Orientation') ?>
+        </label>
+        <div class="col-sm-9 wt-page-options-value">
+            <?= view('components/select', ['name' => 'direction', 'id' => 'direction', 'options' => $direction_options, 'selected' => $direction]) ?>
+        </div>
+    </div>
+
+    <div class="row wt-da-opt-diagram<?= $is_list ? ' d-none' : '' ?>">
+        <div class="col-sm-3 col-form-label wt-page-options-label">
+            <?= I18N::translate('Spouses') ?>
+        </div>
+        <div class="col-sm-9 wt-page-options-value">
+            <?= view('components/checkbox', ['name' => 'spouses', 'id' => 'spouses', 'checked' => $spouses, 'label' => I18N::translate('Show spouses of individuals on direct paths')]) ?>
+        </div>
+    </div>
+
+    <div class="row wt-da-opt-list<?= $is_list ? '' : ' d-none' ?>">
+        <label class="col-sm-3 col-form-label wt-page-options-label" for="max_paths">
+            <?= I18N::translate('Maximum paths') ?>
+        </label>
+        <div class="col-sm-9 wt-page-options-value">
+            <input class="form-control" id="max_paths" name="max_paths" type="number" min="1" max="<?= DirectAncestorsModule::MAX_ALLOWED_PATHS ?>" value="<?= e((string) $max_paths) ?>">
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-sm-3 wt-page-options-label"></div>
+        <div class="col-sm-9 wt-page-options-value">
+            <button type="submit" class="btn btn-primary">
+                <?= I18N::translate('view') ?>
+            </button>
+            <button type="button" class="btn btn-secondary" id="wt-da-swap-btn">
+                <?= I18N::translate('Swap individuals') ?>
+            </button>
+        </div>
+    </div>
+</form>
+
+<?php if ($ajax_url !== '') : ?>
+    <div class="wt-ajax-load wt-page-content wt-chart wt-chart-direct-ancestors" data-wt-ajax-url="<?= e($ajax_url) ?>"></div>
+<?php endif ?>
+
+<?php View::push('javascript') ?>
+<script src="<?= e($module->assetUrl('js/elk.bundled.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/direct-ancestors.js')) ?>"></script>
+<script>
+(function () {
+    const form = document.querySelector('.wt-page-options-direct-ancestors');
+    if (!form) {
+        return;
+    }
+
+    const swapBtn = document.getElementById('wt-da-swap-btn');
+    if (swapBtn) {
+        swapBtn.addEventListener('click', function () {
+            const xref1 = form.querySelector('[name="xref"]');
+            const xref2 = form.querySelector('[name="xref2"]');
+            if (xref1 && xref2) {
+                xref1.name = 'xref2';
+                xref2.name = 'xref';
+                form.submit();
+            }
+        });
+    }
+
+    const viewRadios = form.querySelectorAll('input[name="view"]');
+    const diagramRows = form.querySelectorAll('.wt-da-opt-diagram');
+    const listRows = form.querySelectorAll('.wt-da-opt-list');
+
+    function syncOptionVisibility() {
+        const checked = form.querySelector('input[name="view"]:checked');
+        const isList = checked && checked.value === '<?= e(DirectAncestorsModule::VIEW_LIST) ?>';
+        diagramRows.forEach(function (el) { el.classList.toggle('d-none', isList); });
+        listRows.forEach(function (el) { el.classList.toggle('d-none', !isList); });
+    }
+
+    viewRadios.forEach(function (radio) {
+        radio.addEventListener('change', syncOptionVisibility);
+    });
+    syncOptionVisibility();
+})();
+</script>
+<?php View::endpush() ?>

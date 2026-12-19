@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Individual;
+use Fisharebest\Webtrees\Registry;
+use Fisharebest\Webtrees\Services\RelationshipService;
+use Fisharebest\Webtrees\Tree;
+
+/**
+ * @var Individual           $individual1
+ * @var Individual           $individual2
+ * @var int                  $max_paths
+ * @var RelationshipService  $relationship_service
+ * @var array<string, mixed> $result
+ * @var Tree                 $tree
+ */
+
+if (!$result['found']) : ?>
+    <p class="alert alert-info">
+        <?= I18N::translate('No direct ancestor/descendant relationship between the two individuals could be found.') ?>
+    </p>
+    <?php return;
+endif;
+
+/** @var string[][] $paths */
+$paths     = $result['paths'];
+$truncated = (bool) $result['truncated'];
+?>
+
+<div class="wt-da-paths-root">
+    <p class="mb-3">
+        <strong>
+            <?= I18N::plural('%s direct path found', '%s direct paths found', count($paths), I18N::number(count($paths))) ?>
+        </strong>
+        <?php if ($truncated) : ?>
+            <span class="text-muted">
+                (<?= I18N::translate('Showing the %s shortest direct paths.', I18N::number($max_paths)) ?>)
+            </span>
+        <?php endif ?>
+    </p>
+
+    <?php foreach ($paths as $index => $path) :
+        $generations = intdiv(count($path) - 1, 2);
+        $rel_name    = $relationship_service->nameFromPath($path, $tree);
+        ?>
+        <section class="wt-da-path-item mb-4">
+            <h3 class="h6 mb-2">
+                <?= I18N::translate('Path %1$s', I18N::number($index + 1)) ?>
+                · <?= I18N::plural('%s generation', '%s generations', $generations, I18N::number($generations)) ?>
+                <?php if ($rel_name !== '') : ?>
+                    · <span class="text-muted"><?= e($rel_name) ?></span>
+                <?php endif ?>
+            </h3>
+
+            <div class="wt-da-path-chain d-flex flex-wrap align-items-center gap-2">
+                <?php foreach ($path as $step_idx => $xref) :
+                    if ($step_idx % 2 === 1) : ?>
+                        <span class="wt-da-step-arrow text-muted" aria-hidden="true">→</span>
+                    <?php else :
+                        $indi = Registry::individualFactory()->make($xref, $tree);
+                        if ($indi instanceof Individual) : ?>
+                            <div class="wt-da-path-box">
+                                <?= view('chart-box', ['individual' => $indi]) ?>
+                            </div>
+                        <?php endif;
+                    endif;
+                endforeach ?>
+            </div>
+        </section>
+    <?php endforeach ?>
+</div>

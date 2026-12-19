@@ -1,0 +1,138 @@
+.wt-da-viewport {
+    position: relative;
+    width: 100%;
+    height: 72vh;
+    min-height: 420px;
+    overflow: hidden;
+    border: 1px solid rgba(128, 128, 128, 0.3);
+    border-radius: 0.375rem;
+    background: var(--bs-body-bg, #ffffff);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+}
+
+.wt-da-viewport.is-dragging {
+    cursor: grabbing;
+}
+
+.wt-da-stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+
+.wt-da-edges-svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.wt-da-edge {
+    fill: none;
+    stroke: #6c757d;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: stroke 120ms ease, opacity 120ms ease, stroke-width 120ms ease;
+}
+
+.wt-da-edge.is-highlighted {
+    stroke: #0d6efd;
+    stroke-width: 3;
+    opacity: 1;
+}
+
+.wt-da-edge.is-dimmed {
+    opacity: 0.16;
+}
+
+.wt-da-couple-edge {
+    fill: none;
+    stroke: #adb5bd;
+    stroke-width: 1.25;
+    stroke-dasharray: 4 3;
+}
+
+.wt-da-nodes-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+.wt-da-node {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: inline-flex;
+    align-items: stretch;
+    cursor: pointer;
+    transition: opacity 120ms ease;
+}
+
+.wt-da-node.is-dimmed {
+    opacity: 0.22;
+}
+
+.wt-da-node.is-selected > .wt-da-primary {
+    outline: 2.5px solid #0d6efd;
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+}
+
+.wt-da-node--ancestor > .wt-da-primary,
+.wt-da-node--descendant > .wt-da-primary {
+    outline: 2px solid #198754;
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+}
+
+.wt-da-node.is-selected.wt-da-node--ancestor > .wt-da-primary,
+.wt-da-node.is-selected.wt-da-node--descendant > .wt-da-primary {
+    outline-color: #0d6efd;
+}
+
+.wt-da-spouses {
+    display: inline-flex;
+    align-items: center;
+}
+
+.wt-da-spouse-connector {
+    width: 14px;
+    height: 0;
+    border-top: 1.5px dashed #6c757d;
+    flex-shrink: 0;
+}
+
+.wt-da-spouse-box {
+    opacity: 0.78;
+}
+
+.wt-da-spouse-box .wt-chart-box {
+    border-style: dashed;
+}
+
+.wt-da-path-item {
+    padding-bottom: 1rem;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+}
+
+.wt-da-path-item:last-child {
+    border-bottom: none;
+}
+
+.wt-da-step-arrow {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+@media print {
+    .wt-da-viewport {
+        height: auto;
+        overflow: visible;
+        border: none;
+    }
+}

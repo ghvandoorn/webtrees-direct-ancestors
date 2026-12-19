@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Individual;
+use Fisharebest\Webtrees\Tree;
+use Ghvandoorn\Webtrees\DirectAncestors\DirectAncestorsModule;
+
+/**
+ * @var string                  $direction
+ * @var Individual              $individual1
+ * @var Individual              $individual2
+ * @var DirectAncestorsModule   $module
+ * @var bool                    $spouses
+ * @var array<string, mixed>    $subgraph
+ * @var Tree                    $tree
+ */
+
+if (!$subgraph['found']) : ?>
+    <p class="alert alert-info">
+        <?= I18N::translate('No direct ancestor/descendant relationship between the two individuals could be found.') ?>
+    </p>
+    <?php return;
+endif;
+
+/** @var Individual $ancestor */
+$ancestor = $subgraph['ancestor'];
+/** @var Individual $descendant */
+$descendant = $subgraph['descendant'];
+/** @var array<string, Individual> $individuals */
+$individuals = $subgraph['individuals'];
+/** @var array<int, array{parent: string, child: string, fam: string}> $edges */
+$edges = $subgraph['edges'];
+/** @var array<string, array<string, Individual>> $spouses_by_parent */
+$spouses_by_parent = $subgraph['spouses_by_parent'];
+/** @var array<int, array{0: string, 1: string}> $on_path_couples */
+$on_path_couples = $subgraph['on_path_couples'];
+
+$total_paths = (int) $subgraph['total_paths'];
+$min_gen     = (int) $subgraph['min_generations'];
+$max_gen     = (int) $subgraph['max_generations'];
+$node_count  = count($individuals);
+
+$gen_label = $min_gen === $max_gen
+    ? I18N::plural('%s generation', '%s generations', $min_gen, I18N::number($min_gen))
+    : I18N::translate('%1$s–%2$s generations', I18N::number($min_gen), I18N::number($max_gen));
+
+$graph_payload = [
+    'direction'       => $direction,
+    'ancestor'        => $ancestor->xref(),
+    'descendant'      => $descendant->xref(),
+    'nodes'           => array_keys($individuals),
+    'edges'           => $edges,
+    'onPathCouples'   => $on_path_couples,
+    'pairedParents'   => array_keys($spouses_by_parent),
+];
+?>
+
+<div class="wt-da-diagram-root" data-wt-da-root="1">
+    <div class="wt-da-header d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div class="wt-da-summary">
+            <strong>
+                <?= I18N::plural('%s direct path', '%s direct paths', $total_paths, I18N::number($total_paths)) ?>
+            </strong>
+            <span class="text-muted">
+                · <?= I18N::plural('%s individual', '%s individuals', $node_count, I18N::number($node_count)) ?>
+                · <?= $gen_label ?>
+            </span>
+            <span class="wt-da-highlight-status text-muted ms-2"></span>
+        </div>
+
+        <div class="wt-da-toolbar btn-group btn-group-sm d-print-none" role="group" aria-label="<?= e(I18N::translate('Diagram controls')) ?>">
+            <button type="button" class="btn btn-outline-secondary" data-wt-da-action="zoom-in" title="<?= e(I18N::translate('Zoom in')) ?>">+</button>
+            <button type="button" class="btn btn-outline-secondary" data-wt-da-action="zoom-out" title="<?= e(I18N::translate('Zoom out')) ?>">−</button>
+            <button type="button" class="btn btn-outline-secondary" data-wt-da-action="fit"><?= I18N::translate('Fit') ?></button>
+            <button type="button" class="btn btn-outline-secondary" data-wt-da-action="reset"><?= I18N::translate('100%') ?></button>
+            <button type="button" class="btn btn-outline-secondary d-none" data-wt-da-action="clear-highlight"><?= I18N::translate('Clear selection') ?></button>
+        </div>
+    </div>
+
+    <p class="small text-muted mb-2 d-print-none">
+        <?= I18N::translate('Click any box (outside its link) to highlight all direct paths through that person. Drag to pan, scroll to zoom.') ?>
+    </p>
+
+    <div class="wt-da-viewport" tabindex="0">
+        <div class="wt-da-stage">
+            <svg class="wt-da-edges-svg" aria-hidden="true"></svg>
+            <div class="wt-da-nodes-layer">
+                <?php foreach ($individuals as $xref => $indi) :
+                    $attached_spouses = $spouses_by_parent[$xref] ?? [];
+                    $is_paired        = $attached_spouses !== [];
+                    $role_class       = '';
+                    if ($xref === $ancestor->xref()) {
+                        $role_class = ' wt-da-node--ancestor';
+                    } elseif ($xref === $descendant->xref()) {
+                        $role_class = ' wt-da-node--descendant';
+                    }
+                    ?>
+                    <div class="wt-da-node<?= $is_paired ? ' wt-da-node--paired' : '' ?><?= $role_class ?>"
+                         data-xref="<?= e($xref) ?>"
+                         data-name="<?= e(strip_tags($indi->fullName())) ?>">
+                        <div class="wt-da-primary">
+                            <?= view('chart-box', ['individual' => $indi]) ?>
+                        </div>
+                        <?php if ($is_paired) : ?>
+                            <div class="wt-da-spouses">
+                                <?php foreach ($attached_spouses as $spouse) : ?>
+                                    <div class="wt-da-spouse-connector" aria-hidden="true"></div>
+                                    <div class="wt-da-spouse-box" title="<?= e(I18N::translate('Spouse (not on a direct path)')) ?>">
+                                        <?= view('chart-box', ['individual' => $spouse]) ?>
+                                    </div>
+                                <?php endforeach ?>
+                            </div>
+                        <?php endif ?>
+                    </div>
+                <?php endforeach ?>
+            </div>
+        </div>
+    </div>
+
+    <script type="application/json" class="wt-da-graph-data"><?= json_encode($graph_payload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
+</div>
