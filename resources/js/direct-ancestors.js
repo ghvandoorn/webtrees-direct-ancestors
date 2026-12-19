@@ -767,6 +767,11 @@
                             { id: xref + ':in', x: 0, y: primaryH / 2 },
                             { id: xref + ':out', x: primaryW, y: primaryH / 2 },
                         ];
+                    } else if (direction === 'LEFT') {
+                        nodeDef.ports = [
+                            { id: xref + ':in', x: primaryW, y: primaryH / 2 },
+                            { id: xref + ':out', x: 0, y: primaryH / 2 },
+                        ];
                     } else if (direction === 'UP') {
                         nodeDef.ports = [
                             { id: xref + ':in', x: primaryW / 2, y: primaryH },
@@ -823,7 +828,7 @@
             }
 
             const showGenLabels = alignment !== 'compact';
-            const isHorizontal = direction === 'RIGHT';
+            const isHorizontal = direction === 'RIGHT' || direction === 'LEFT';
             const offsetX = showGenLabels && !isHorizontal ? 68 : 0;
             const offsetY = showGenLabels && isHorizontal ? 30 : 0;
 

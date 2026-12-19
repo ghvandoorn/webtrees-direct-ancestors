@@ -54,6 +54,7 @@ class DirectAncestorsModule extends AbstractModule implements
     public const DIR_DOWN  = 'DOWN';
     public const DIR_UP    = 'UP';
     public const DIR_RIGHT = 'RIGHT';
+    public const DIR_LEFT  = 'LEFT';
 
     public const ALIGN_DESCENDANT = 'descendant';
     public const ALIGN_ANCESTOR   = 'ancestor';
@@ -339,6 +340,7 @@ class DirectAncestorsModule extends AbstractModule implements
             self::DIR_DOWN  => I18N::translate('Ancestor at top'),
             self::DIR_UP    => I18N::translate('Descendant at top'),
             self::DIR_RIGHT => I18N::translate('Ancestor on left'),
+            self::DIR_LEFT  => I18N::translate('Ancestor on right'),
         ];
     }
 

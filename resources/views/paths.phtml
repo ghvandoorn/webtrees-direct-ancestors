@@ -32,8 +32,8 @@ $is_multi = (bool) ($result['is_multi'] ?? false);
 /** @var Individual $ancestor */
 $ancestor = $result['ancestor'];
 
-// UP = Descendant first (walking upward to ancestor); DOWN/RIGHT = Ancestor first (walking downward to descendant).
-$ancestor_first = $direction !== DirectAncestorsModule::DIR_UP;
+// DOWN/RIGHT = Ancestor first (top or left); UP/LEFT = Descendant first (top or left, ancestor at bottom or right).
+$ancestor_first = $direction === DirectAncestorsModule::DIR_DOWN || $direction === DirectAncestorsModule::DIR_RIGHT;
 $is_vertical    = $direction === DirectAncestorsModule::DIR_DOWN || $direction === DirectAncestorsModule::DIR_UP;
 
 $groups = $is_multi
